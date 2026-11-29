@@ -3,7 +3,7 @@ package com.example.scpd_tracker
 import android.app.Application
 import com.example.scpd_tracker.di.AppContainer
 
-class ScpdApplication : Application() {
+open class ScpdApplication : Application() {
     lateinit var container: AppContainer
         private set
 
