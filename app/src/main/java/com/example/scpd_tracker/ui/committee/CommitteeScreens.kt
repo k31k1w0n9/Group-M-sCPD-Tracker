@@ -109,7 +109,8 @@ private fun EventRow(event: Event, action: String, onManage: (() -> Unit)? = nul
             Text(event.title, style = MaterialTheme.typography.titleMedium)
             Text("${event.whenLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (event.reviewStatus == ReviewStatus.Approved) {
-                LinearProgressIndicator(progress = { event.bookedCount / event.capacity.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth())
+                if (event.capacity in 1..SEAT_GRID_MAX) SeatGrid(event.bookedCount, event.capacity, compact = true)
+                else LinearProgressIndicator(progress = { event.bookedCount / event.capacity.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth())
                 Text("${event.bookedCount} / ${event.capacity} booked", style = MaterialTheme.typography.bodySmall)
             }
             event.reviewComment?.let { Text("s-CPD office: $it", style = MaterialTheme.typography.bodyMedium) }
@@ -354,6 +355,14 @@ internal fun CommitteeCheckInScreen(
                     Text(state.countLabel, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("checked_in_count"))
                     if (event?.requiresCheckpoint == true) Text("${state.checkpointCount} at the checkpoint", style = MaterialTheme.typography.bodyMedium)
                     if (state.flaggedCount > 0) TagChip("${state.flaggedCount} under review", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Rounded.Flag)
+                    if (event?.requiresCheckpoint == true) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("CHECKPOINT TIMING", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                ScanTimeline(event, arrival = com.example.scpd_tracker.model.StageStatus.NOT_SCANNED)
+                            }
+                        }
+                    }
                     TextButton(onClick = onAttendees) { Text("View attendee list", style = MaterialTheme.typography.labelLarge) }
                 }
             }
@@ -377,8 +386,8 @@ internal fun CommitteeCheckInScreen(
 internal fun AttendeesScreen(state: AttendeesUiState, onFilter: (AttendeeFilter) -> Unit, onBack: () -> Unit) {
     val spacing = ScpdTheme.spacing
     val started = state.event?.let { it.state == EventState.CheckInOpen || it.state == EventState.CheckInClosed } == true
-    // Once check-in has closed, a missing stage may still arrive from a student's phone (SQA finding P1).
-    val closed = state.event?.state == EventState.CheckInClosed
+    // Inside the upload window after check-in closes, a missing stage may still arrive from a student's phone (SQA finding P1).
+    val closed = state.awaitingSync
     Column(Modifier.fillMaxSize()) {
         ShellTopBar(if (started) "Attendance" else "Bookings", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

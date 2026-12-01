@@ -139,6 +139,7 @@ internal fun CheckInScreen(
                     ResultBanner(state.lastResult)
                     state.identityNotice?.let { StatusBanner("No screen lock", body = it) }
                     if (cameraDenied) StatusBanner("Camera unavailable", body = "Use the backup code below, or allow the camera in Settings.", tone = BannerTone.Warning)
+                    if (event != null && state.stages.isNotEmpty()) TicketCard(event, state.stages)
                     state.stages.forEachIndexed { index, stage -> StageCard(index + 1, stage) }
                     OutcomeCard(state, onSyncNow)
                     if (state.activeStage != null) BackupCodeEntry(state, onCode, onSubmitCode)
@@ -168,6 +169,26 @@ private fun ResultBanner(result: AttemptResult?) {
         )
         is AttemptResult.Rejected -> StatusBanner("Not checked in", body = result.reason, tone = BannerTone.Warning)
         null -> Unit
+    }
+}
+
+/** "Your ticket": both scans on one bar, so students see where they are in the event. */
+@Composable
+private fun TicketCard(event: com.example.scpd_tracker.model.Event, stages: List<StageUi>) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("ticket_timeline")) {
+        Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("YOUR TICKET", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            ScanTimeline(
+                event,
+                arrival = stages.first().status,
+                checkpoint = stages.getOrNull(1)?.status,
+            )
+        }
     }
 }
 

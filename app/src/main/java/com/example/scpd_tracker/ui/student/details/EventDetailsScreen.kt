@@ -96,6 +96,7 @@ internal fun EventDetailsScreen(
                     }
                     Text(event.description, style = type.bodyLarge)
                     AttendanceRequirement(event)
+                    if (event.capacity in 1..SEAT_GRID_MAX) PlacesCard(event)
                     FactRow(Icons.Rounded.Star, eventPointsMessage(event, memberClubIds))
                     FactRow(Icons.Rounded.EventBusy, "Cancel up to 2 hours before the start, so your place can go to someone else.")
                     FactRow(Icons.Rounded.Email, "Questions? Contact the organiser at ${event.organiserContact}")
@@ -140,7 +141,27 @@ internal fun AttendanceRequirement(event: Event) {
                 else "Scan the QR on the organiser's screen when you arrive.",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            ScanTimeline(event, track = colors.surfaceContainerLowest)
             Text("QR scans save offline. Backup codes need internet.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Places as seats: navy taken, teal free, so "12 left" is visible at a glance. */
+@Composable
+private fun PlacesCard(event: Event) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Places", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (event.isFull) "Full · waitlist open" else "${event.placesLeft} of ${event.capacity} left",
+                    style = MaterialTheme.typography.titleSmall, color = colors.secondary,
+                )
+            }
+            SeatGrid(event.bookedCount, event.capacity)
         }
     }
 }

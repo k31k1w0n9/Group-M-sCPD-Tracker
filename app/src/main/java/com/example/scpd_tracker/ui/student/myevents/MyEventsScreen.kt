@@ -177,9 +177,10 @@ private fun BookingCard(card: BookingCardUi, onOpen: () -> Unit, onCheckIn: () -
             Text(event.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(event.clubName, style = MaterialTheme.typography.titleSmall)
             Text("${event.whenLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            HorizontalDivider(color = colors.outlineVariant)
+            TicketPerforation(cardPadding = spacing.space4)
             if (card.checkInOpen) {
                 Text("Check-in is open", style = MaterialTheme.typography.titleSmall)
+                ScanTimeline(event, arrival = card.arrival, checkpoint = card.checkpoint)
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
                     StatusChip(card.arrival, "${Stage.Arrival.label}: ${card.arrival.label}")
                     if (event.requiresCheckpoint) StatusChip(card.checkpoint, "${Stage.Checkpoint.label}: ${card.checkpoint.label}")

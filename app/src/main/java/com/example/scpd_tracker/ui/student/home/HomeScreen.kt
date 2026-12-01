@@ -119,6 +119,7 @@ private fun HappeningNowCard(event: Event, onCheckIn: () -> Unit) {
                 if (event.requiresCheckpoint) "Scan on arrival, then again at the checkpoint." else "Scan the QR on the organiser's screen.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
             )
+            ScanTimeline(event, arrival = com.example.scpd_tracker.model.StageStatus.NOT_SCANNED, track = colors.surfaceContainerLowest)
             PrimaryAction("Check in", onClick = onCheckIn)
         }
     }
