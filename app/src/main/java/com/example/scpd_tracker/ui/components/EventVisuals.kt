@@ -64,13 +64,13 @@ private val Time = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
 val Event.dateLabel: String get() = start.withZoneSameInstant(Policy.ZONE).format(DateLabel)
 val Event.timeLabel: String
     get() = start.withZoneSameInstant(Policy.ZONE).format(Time) + "–" + end.withZoneSameInstant(Policy.ZONE).format(Time)
-val Event.whenLabel: String get() = "$dateLabel · $timeLabel"
+val Event.whenLabel: String get() = "$dateLabel, $timeLabel"
 
 fun LocalDate.label(): String = format(DateLabel)
 fun ZonedDateTime.shortLabel(): String = withZoneSameInstant(Policy.ZONE).format(ShortDate) + ", " + format(Time)
 
 fun Event.availability(booked: Boolean): String =
-    if (isFull) "Full · $capacity places" else "$placesLeft of $capacity places left" + if (booked) " · You're booked" else ""
+    if (isFull) "Full: $capacity places" else "$placesLeft of $capacity places left" + if (booked) ". You're booked." else ""
 
 // ---- Tags ---------------------------------------------------------------------------------------
 

@@ -36,6 +36,7 @@ object CommitteeRoutes {
     const val EVENT_FORM = "eventForm?eventId={eventId}"
     const val CHECK_IN = "committeeCheckIn/{eventId}"
     const val ATTENDEES = "attendees/{eventId}"
+    const val NOTIFICATIONS = "committeeNotifications"
 
     fun eventForm(id: String? = null) = if (id == null) "eventForm" else "eventForm?eventId=$id"
     fun checkIn(id: String) = "committeeCheckIn/$id"
@@ -55,6 +56,9 @@ private fun NavHostController.openTab(route: String) = navigate(route) {
     launchSingleTop = true
     restoreState = true
 }
+
+/** Where committee questions about reviews and attendance go; the same address the seed uses for the office. */
+private const val OFFICE_EMAIL = "s-cpd@nottingham.edu.my"
 
 /** The club committee app: simpler than the student side, but it covers the whole event lifecycle. */
 @Composable
@@ -84,7 +88,19 @@ fun CommitteeShell(onSignOut: () -> Unit) {
                     }
                     composable(CommitteeRoutes.ACCOUNT) {
                         val user by (LocalContext.current.applicationContext as com.example.scpd_tracker.ScpdApplication).container.auth.currentUser.collectAsStateWithLifecycle()
-                        CommitteeAccountScreen(user?.displayName.orEmpty(), user?.email.orEmpty(), onSignOut)
+                        val context = LocalContext.current
+                        CommitteeAccountScreen(
+                            user, onSignOut,
+                            onNotifications = { nav.navigate(CommitteeRoutes.NOTIFICATIONS) },
+                            onContactOffice = {
+                                val mail = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$OFFICE_EMAIL"))
+                                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "s-CPD committee query")
+                                runCatching { context.startActivity(mail) }
+                            },
+                        )
+                    }
+                    composable(CommitteeRoutes.NOTIFICATIONS) {
+                        com.example.scpd_tracker.ui.student.notifications.NotificationsRoute(onBack = { nav.popBackStack() }, committee = true)
                     }
                     composable(
                         CommitteeRoutes.EVENT_FORM,

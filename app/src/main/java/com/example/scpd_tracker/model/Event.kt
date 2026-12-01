@@ -47,6 +47,11 @@ data class Event(
     val pointsJustification: String? = null,
     val organiserContact: String,
     val poster: PosterArt = PosterArt.Teal,
+    /** An uploaded poster image (content URI) that replaces the drawn [poster] where it is available. */
+    val posterUri: String? = null,
+    /** File names of the committee's attachments, shown to the office with the submission. */
+    val posterFile: String? = null,
+    val venueApprovalFile: String? = null,
     val featured: Boolean = false,
     val cancelReason: String? = null,
     /** True while the committee has the checkpoint window open. */

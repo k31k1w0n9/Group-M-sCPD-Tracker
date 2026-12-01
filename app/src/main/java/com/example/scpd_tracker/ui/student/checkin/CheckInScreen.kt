@@ -1,5 +1,10 @@
 package com.example.scpd_tracker.ui.student.checkin
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -181,7 +186,7 @@ private fun TicketCard(event: com.example.scpd_tracker.model.Event, stages: List
         Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("YOUR TICKET", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text("${event.timeLabel}, ${event.venue}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             ScanTimeline(
                 event,
@@ -249,7 +254,7 @@ private fun BackupCodeEntry(state: CheckInUiState, onCode: (String) -> Unit, onS
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
-            SecondaryAction("Submit code", onClick = { if (!state.rateLimited && !state.isOffline) onSubmit() })
+            SecondaryAction("Submit code", enabled = !state.rateLimited && !state.isOffline, onClick = onSubmit)
         }
     }
 }
@@ -268,7 +273,24 @@ private fun ScannerOverlay(
     val step = if (stage == Stage.Checkpoint) 2 else 1
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         QrScanner(onQr = onQr, onUnavailable = onUnavailable, modifier = Modifier.fillMaxSize())
-        Box(Modifier.matchParentSize().background(colors.primary.copy(alpha = 0.62f)))
+        // Scrim everywhere except a clear window over the viewfinder, so the QR stays easy to see.
+        var window by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        val scrim = colors.primary.copy(alpha = 0.62f)
+        Box(
+            Modifier.matchParentSize()
+                .onGloballyPositioned { origin = it.positionInRoot() }
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawBehind {
+                    drawRect(scrim)
+                    window?.let { w ->
+                        drawRoundRect(
+                            Color.Transparent, topLeft = w.topLeft - origin, size = w.size,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
+                        )
+                    }
+                },
+        )
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(spacing.space4),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -278,12 +300,12 @@ private fun ScannerOverlay(
                 "Point your camera at the QR on the organiser's screen",
                 color = colors.onPrimary, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
             )
-            TagChip("${stage.label} · scan $step of $total", colors.surfaceContainerLowest, colors.primary)
+            TagChip("${stage.label}: scan $step of $total", colors.surfaceContainerLowest, colors.primary)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Image(
                     painterResource(R.drawable.scanner_viewfinder),
                     contentDescription = null,
-                    modifier = Modifier.size(minOf(240.dp, maxHeight, maxWidth)),
+                    modifier = Modifier.size(minOf(240.dp, maxHeight, maxWidth)).onGloballyPositioned { window = it.boundsInRoot() },
                 )
             }
             Text("Hold steady. It scans automatically.", color = colors.onPrimary, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)

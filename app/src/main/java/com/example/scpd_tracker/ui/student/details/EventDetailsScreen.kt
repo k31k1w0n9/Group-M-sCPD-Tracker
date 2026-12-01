@@ -157,8 +157,8 @@ private fun PlacesCard(event: Event) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Places", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (event.isFull) "Full · waitlist open" else "${event.placesLeft} of ${event.capacity} left",
-                    style = MaterialTheme.typography.titleSmall, color = colors.secondary,
+                    if (event.isFull) "Full, waitlist open" else "${event.placesLeft} of ${event.capacity} left",
+                    style = MaterialTheme.typography.titleSmall, color = colors.onSecondaryContainer,
                 )
             }
             SeatGrid(event.bookedCount, event.capacity)
@@ -191,7 +191,8 @@ private fun BookingBar(
     val event = state.event ?: return
     val booking = state.myBooking
     val decision = state.decision
-    val supporting = state.blockedReason ?: event.availability(booking?.status == BookingStatus.Booked)
+    val holdsPlace = booking?.status == BookingStatus.Booked || booking?.status == BookingStatus.Waitlisted
+    val supporting = state.blockedReason?.takeIf { !holdsPlace } ?: event.availability(booking?.status == BookingStatus.Booked)
     BottomActionBar(supporting = supporting, modifier = Modifier.testTag("booking_bar")) {
         when {
             booking?.status == BookingStatus.Booked && event.state == EventState.CheckInOpen -> {
@@ -202,7 +203,7 @@ private fun BookingBar(
                 PrimaryAction("Booked", enabled = false) {}
                 SecondaryAction("View in My Events", onClick = onMyEvents)
             }
-            booking?.status == BookingStatus.Waitlisted -> PrimaryAction("On the waitlist · #${booking.waitlistPosition}", enabled = false) {}
+            booking?.status == BookingStatus.Waitlisted -> PrimaryAction("On the waitlist, #${booking.waitlistPosition}", enabled = false) {}
             decision is BookingDecision.Full ->
                 PrimaryAction(if (state.isSubmitting) "Joining…" else "Join waitlist", enabled = !state.isSubmitting, onClick = onJoinWaitlist)
             decision == BookingDecision.Allowed ->
@@ -220,7 +221,7 @@ private fun ReviewBookingSheet(event: Event, submitting: Boolean, onConfirm: () 
         ReadableWidth {
             Column(Modifier.padding(horizontal = spacing.gutter, vertical = spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
                 Text("Review booking", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text("${event.title} · ${event.whenLabel}", style = MaterialTheme.typography.titleSmall)
+                Text("${event.title}, ${event.whenLabel}", style = MaterialTheme.typography.titleSmall)
                 AttendanceRequirement(event)
                 Text("You can cancel up to 2 hours before the start.", style = MaterialTheme.typography.bodyMedium)
                 PrimaryAction(if (submitting) "Booking…" else "Confirm booking", enabled = !submitting, onClick = onConfirm)

@@ -10,6 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Interests
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.example.scpd_tracker.ui.theme.ScpdPalette
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -79,7 +85,7 @@ internal fun ProfileScreen(
     var showDebug by remember { mutableStateOf(false) }
     CampusTabScaffold(
         title = "Profile",
-        subtitle = "${progress.total}/${progress.milestone} verified points" + if (state.checkIn != null) " · Live event" else "",
+        subtitle = "${progress.total}/${progress.milestone} verified points" + if (state.checkIn != null) ", live event now" else "",
         mascot = CampusMascot.Profile,
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -89,90 +95,148 @@ internal fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.space4),
                 ) {
                     ProfileIdentity(state)
-                    StreakCard(progress.streakWeeks, progress.recentWeeks, onHistory) {
-                        GilbertSprite(Modifier.size(64.dp), scale = 4.1801f, x = -0.0417f, y = -2.1667f)
-                    }
+                    ProfileStreakCard(progress.streakWeeks, progress.recentWeeks, onHistory)
                     state.checkIn?.let { checkIn ->
                         ProfileCheckInCard(checkIn) { onCheckIn(checkIn.event.id) }
                     }
-                    Text("Account", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    ActionRow("Notifications", Icons.Rounded.NotificationsNone, onNotifications, supporting = "Reminders and quiet hours")
-                    ActionRow("Interests", Icons.Rounded.Interests, onEditInterests, supporting = state.interests.joinToString(", ").ifEmpty { "None chosen" })
-                    ActionRow("Settings", Icons.Rounded.Settings, onOpenSettings, supporting = "Preferences and offline check-ins")
-                    ActionRow(
-                        "Sign out", Icons.AutoMirrored.Rounded.Logout, onSignOut, tint = colors.error,
-                        supporting = if (state.pendingCount > 0) "${state.pendingCount} check-ins still on this phone" else null,
-                    )
+                    // Figma frame 25: one Account card of plain rows with an outward arrow, dividers between them.
+                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().testTag("profile_account_card")) {
+                        Column(Modifier.padding(horizontal = spacing.space4, vertical = spacing.space4)) {
+                            Text("Account", Modifier.semantics { heading() }.padding(bottom = spacing.space2), style = MaterialTheme.typography.titleMedium)
+                            AccountLink("Privacy & settings", onOpenSettings)
+                            HorizontalDivider(color = colors.outlineVariant)
+                            AccountLink("Notifications", onNotifications)
+                            HorizontalDivider(color = colors.outlineVariant)
+                            AccountLink("Interests", onEditInterests)
+                            if (state.email.isNotBlank()) {
+                                HorizontalDivider(color = colors.outlineVariant)
+                                Text("Signed in as ${state.email}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    // Same outlined Sign out button as the committee Account; the sheet warns about unsynced scans.
+                    SecondaryAction("Sign out", Modifier.testTag("sign_out"), onClick = onSignOut)
                     if (BuildConfig.DEBUG) ActionRow("Developer menu", Icons.Rounded.BugReport, { showDebug = true }, supporting = "Debug builds only")
                 }
             }
         }
     }
-    state.signOutWarning?.let { pending ->
-        AlertDialog(
-            onDismissRequest = onDismissSignOut,
-            title = { Text("Check-ins not synced yet") },
-            text = {
-                Text(
-                    "$pending check-in${if (pending == 1) " is" else "s are"} saved on this phone and not on the server yet. " +
-                        "If you sign out now, they're lost and earn no points. Reconnect first to upload them.",
-                )
-            },
-            confirmButton = { TextButton(onClick = onConfirmSignOut) { Text("Sign out anyway") } },
-            dismissButton = { TextButton(onClick = onDismissSignOut) { Text("Stay signed in") } },
-        )
-    }
+    state.signOutWarning?.let { pending -> SignOutSheet(pendingScans = pending, onConfirm = onConfirmSignOut, onDismiss = onDismissSignOut) }
     if (showDebug) DebugMenu(onDismiss = { showDebug = false })
 }
 
 @Composable
 private fun ProfileIdentity(state: ProfileUiState) {
-    val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
-    val avatarSize = 76.dp
-    val avatarRadius = avatarSize / 2
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Surface(
-            Modifier.fillMaxWidth().padding(top = avatarRadius).testTag("profile_identity_card"),
-            color = colors.surfaceContainerLowest,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(
-                Modifier.padding(horizontal = spacing.space4)
-                    .padding(top = avatarRadius + spacing.space3, bottom = spacing.space4),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(spacing.space2),
-            ) {
-                Text(state.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                if (state.studentId.isNotBlank()) {
-                    Text("Student ID: ${state.studentId}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    TagChip("Account verified", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.VerifiedUser)
-                }
-            }
-        }
-        Box(
-            Modifier.size(avatarSize).background(colors.secondaryContainer, CircleShape)
-                .border(2.dp, colors.outlineVariant, CircleShape).testTag("profile_avatar"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(state.initials, style = MaterialTheme.typography.titleLarge, color = colors.onSecondaryContainer)
+    IdentityCard(state.initials, Modifier.testTag("profile_identity_card")) {
+        Text(state.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        if (state.studentId.isNotBlank()) {
+            Text("Student ID: ${state.studentId}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            TagChip("Account verified", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.VerifiedUser)
         }
     }
 }
 
+/** A plain Account row with an outward arrow (Figma frame 25), at least 48dp tall. */
+@Composable
+private fun AccountLink(title: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface, supporting: String? = null) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = tint)
+            Icon(Icons.Rounded.NorthEast, contentDescription = null, Modifier.size(14.dp), tint = tint)
+        }
+        if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The Profile streak card from Figma frame 25: count with Gilbert, this week's chip, five week dots and the rule. */
+@Composable
+private fun ProfileStreakCard(streak: Int, weeks: List<Boolean>, onHistory: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val thisWeek = weeks.lastOrNull() == true
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().testTag("profile_streak")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Weekly streak", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    Modifier.heightIn(min = 48.dp).clickable(onClick = onHistory).padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Attendance history", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    Icon(Icons.Rounded.NorthEast, contentDescription = null, Modifier.size(14.dp))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GilbertSprite(Modifier.size(72.dp), scale = 3.9434f, x = -0.0094f, y = -2.0283f)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("$streak", style = MaterialTheme.typography.displaySmall)
+                        Text(if (streak == 1) "week streak" else "weeks streak", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    if (thisWeek) TagChip("This week: verified", colors.secondaryContainer, colors.onSecondaryContainer)
+                    else TagChip("This week: not yet", colors.tertiaryContainer, colors.onTertiaryContainer)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                weeks.forEachIndexed { index, verified ->
+                    val ago = weeks.size - 1 - index
+                    val current = ago == 0
+                    val spoken = when (ago) { 0 -> "This week"; 1 -> "1 week ago"; else -> "$ago weeks ago" }
+                    val state = when { verified -> "verified"; current -> "still open"; else -> "no verified event" }
+                    Column(
+                        Modifier.clearAndSetSemantics { contentDescription = "$spoken: $state" },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val (fill, mark) = when {
+                            verified -> ScpdPalette.Teal500 to "✓"
+                            current -> ScpdPalette.Gold500 to "…"
+                            else -> ScpdPalette.Navy100 to "–"
+                        }
+                        Box(Modifier.size(36.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(mark, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                        }
+                        Text(
+                            "Wk ${if (ago == 0) "0" else "-$ago"}", style = MaterialTheme.typography.labelSmall,
+                            color = when { current -> colors.onSurface; verified -> colors.onSecondaryContainer; else -> colors.onSurfaceVariant },
+                        )
+                    }
+                }
+            }
+            Text("One eligible event per week extends your streak.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+/** Figma frame 25 check-in card: teal outline, QR tile, the event, what to do now and the scan button. */
 @Composable
 private fun ProfileCheckInCard(checkIn: ProfileCheckIn, onOpen: () -> Unit) {
-    val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
     val checkpoint = checkIn.stage == Stage.Checkpoint
     val event = checkIn.event
-    Surface(Modifier.fillMaxWidth(), color = colors.secondaryContainer, shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
-            Text(event.title, style = MaterialTheme.typography.titleMedium)
-            Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium)
-            if (checkpoint) checkIn.arrival?.let { Text("Arrival: ${it.label}", style = MaterialTheme.typography.bodySmall) }
-            Text(if (checkpoint) "Checkpoint open" else "Arrival check-in open", style = MaterialTheme.typography.bodySmall)
+    Surface(
+        Modifier.fillMaxWidth().testTag("profile_check_in"), color = colors.secondaryContainer, shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, ScpdPalette.Teal500),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(44.dp).background(colors.surfaceContainerLowest, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = colors.onSecondaryContainer)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(event.title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(if (checkpoint) "Checkpoint open" else "Arrival check-in open", style = MaterialTheme.typography.labelLarge, color = colors.onSecondaryContainer)
+                    Text("${event.dateLabel}, ${event.timeLabel}, ${event.venue}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (checkpoint) checkIn.arrival?.let { Text("Arrival ${it.label.lowercase()}, open until ${event.end.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                }
+            }
             PrimaryAction(if (checkpoint) "Scan checkpoint" else "Scan arrival QR", onClick = onOpen)
+            Text(
+                if (checkpoint) "Complete this scan before the checkpoint closes." else "Scan the QR on the organiser's screen.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            )
         }
     }
 }

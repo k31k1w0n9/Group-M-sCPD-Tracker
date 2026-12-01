@@ -43,6 +43,8 @@ enum class MyEventsPage { List, Details, Cancelled }
 
 data class MyEventsUiState(
     val tab: MyEventsTab = MyEventsTab.Upcoming,
+    /** Narrows all three tabs by title, club, venue or interest. */
+    val query: String = "",
     val upcoming: List<BookingCardUi> = emptyList(),
     val waitlisted: List<BookingCardUi> = emptyList(),
     val past: List<PastCardUi> = emptyList(),
@@ -72,6 +74,7 @@ class MyEventsViewModel(
     )
 
     private val tab = saved.getStateFlow(KEY_TAB, MyEventsTab.Upcoming.name)
+    private val query = saved.getStateFlow(KEY_QUERY, "")
     private val selectedId = saved.getStateFlow<String?>(KEY_SELECTED, null)
     private val page = saved.getStateFlow(KEY_PAGE, MyEventsPage.List.name)
     private val local = MutableStateFlow(Local())
@@ -81,11 +84,18 @@ class MyEventsViewModel(
         Lists(build(all, mine, records), !online)
     }
 
-    val state: StateFlow<MyEventsUiState> = combine(lists, tab, selectedId, page, local) { lists, t, sel, p, l ->
+    private val searched = combine(lists, query) { lists, q ->
+        fun Event.matches() = q.isBlank() || listOf(title, clubName, venue, tags.joinToString(" ")).any { it.contains(q.trim(), ignoreCase = true) }
+        val c = lists.cards
+        Triple(Lists(Cards(c.upcoming.filter { it.event.matches() }, c.waitlisted.filter { it.event.matches() }, c.past.filter { it.event.matches() }), lists.offline), q, c)
+    }
+
+    val state: StateFlow<MyEventsUiState> = combine(searched, tab, selectedId, page, local) { (lists, q, all), t, sel, p, l ->
         val (cards, offline) = lists
-        val selected = (cards.upcoming + cards.waitlisted).firstOrNull { it.booking.id == sel }
+        // The open booking stays open even if a search would hide it from the list.
+        val selected = (all.upcoming + all.waitlisted).firstOrNull { it.booking.id == sel }
         MyEventsUiState(
-            tab = MyEventsTab.valueOf(t), upcoming = cards.upcoming, waitlisted = cards.waitlisted, past = cards.past,
+            tab = MyEventsTab.valueOf(t), query = q, upcoming = cards.upcoming, waitlisted = cards.waitlisted, past = cards.past,
             page = if (p == MyEventsPage.Details.name && selected == null) MyEventsPage.List else MyEventsPage.valueOf(p),
             selected = selected, cancelledEvent = l.cancelledEvent, confirmCancel = l.confirmCancel,
             cancelling = l.cancelling, error = l.error, isOffline = offline,
@@ -118,6 +128,10 @@ class MyEventsViewModel(
             }
         }
         return Cards(upcoming, waitlisted, past.reversed())
+    }
+
+    fun onQuery(value: String) {
+        saved[KEY_QUERY] = value
     }
 
     fun selectTab(tab: MyEventsTab) {
@@ -159,6 +173,7 @@ class MyEventsViewModel(
 
     private companion object {
         const val KEY_TAB = "tab"
+        const val KEY_QUERY = "query"
         const val KEY_SELECTED = "selected"
         const val KEY_PAGE = "page"
     }

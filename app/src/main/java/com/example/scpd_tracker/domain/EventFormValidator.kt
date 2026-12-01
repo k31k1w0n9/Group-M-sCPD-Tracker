@@ -15,6 +15,11 @@ data class EventForm(
     val attendanceMode: AttendanceMode = AttendanceMode.ArrivalOnly,
     val pointsRequested: Boolean = true,
     val pointsJustification: String = "",
+    /** Poster and venue approval the committee attached: a content URI on this phone plus a label for the office. */
+    val posterUri: String = "",
+    val posterLabel: String = "",
+    val venueDocUri: String = "",
+    val venueDocLabel: String = "",
 )
 
 enum class FormError(val message: String) {

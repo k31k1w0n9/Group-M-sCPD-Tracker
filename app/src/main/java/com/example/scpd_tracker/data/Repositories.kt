@@ -39,6 +39,8 @@ interface EventRepository {
     suspend fun saveDraft(clubId: String, form: EventForm, eventId: String?): Result<String>
     suspend fun submitForReview(eventId: String): Result<Unit>
     suspend fun withdraw(eventId: String): Result<Unit>
+    /** Removes a draft that was never submitted, or was withdrawn back to draft. Nothing else can be deleted. */
+    suspend fun deleteDraft(eventId: String): Result<Unit>
     suspend fun cancelEvent(eventId: String, reason: String): Result<Unit>
 }
 

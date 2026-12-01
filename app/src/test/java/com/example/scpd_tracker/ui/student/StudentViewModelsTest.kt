@@ -86,12 +86,33 @@ class StudentViewModelsTest {
     }
 
     @Test
-    fun homeFilteredFeed_isNotLabelledRecommendations() = runTest {
-        val vm = signedIn().home(browsing = false)
-        keepCollecting(vm.state)
-        vm.onFilter("All interests")
-        runCurrent()
-        assertEquals("Events", vm.state.value.sectionTitle)
+    fun homeShowsForYouOnly_exploreHasEveryInterest() = runTest {
+        val app = signedIn()
+        val home = app.home(browsing = false)
+        keepCollecting(home.state); advanceUntilIdle()
+        // Home has no interest chips: a stale filter falls back to For you.
+        assertEquals(listOf("For you"), home.state.value.filters)
+        home.onFilter("Sports"); advanceUntilIdle()
+        assertEquals("For you", home.state.value.filter)
+        assertTrue(home.state.value.recommended)
+        val explore = app.home(browsing = true)
+        keepCollecting(explore.state); advanceUntilIdle()
+        assertEquals("All interests", explore.state.value.filters.first())
+        assertEquals(com.example.scpd_tracker.domain.Policy.INTEREST_CATEGORIES.toSet(), explore.state.value.filters.drop(1).toSet())
+    }
+
+    @Test
+    fun myEventsSearch_narrowsEveryTab() = runTest {
+        val app = signedIn()
+        val vm = com.example.scpd_tracker.ui.student.myevents.MyEventsViewModel(app.events, app.bookings, app.attendance, app.network, app.clock, SavedStateHandle())
+        keepCollecting(vm.state); advanceUntilIdle()
+        val word = (vm.state.value.upcoming.map { it.event } + vm.state.value.past.map { it.event }).first().title.take(6)
+        vm.onQuery(word); advanceUntilIdle()
+        val shown = vm.state.value.upcoming.map { it.event } + vm.state.value.waitlisted.map { it.event } + vm.state.value.past.map { it.event }
+        assertTrue(shown.isNotEmpty())
+        assertTrue(shown.all { e -> listOf(e.title, e.clubName, e.venue, e.tags.joinToString(" ")).any { it.contains(word, ignoreCase = true) } })
+        vm.onQuery("zzzz-no-match"); advanceUntilIdle()
+        assertTrue(vm.state.value.upcoming.isEmpty() && vm.state.value.waitlisted.isEmpty() && vm.state.value.past.isEmpty())
     }
 
     @Test
@@ -273,13 +294,17 @@ class StudentViewModelsTest {
     }
 
     @Test
-    fun signOutWithNoPending_signsOutDirectly() = runTest {
+    fun signOutWithNoPending_asksThenSignsOut() = runTest {
         val app = signedIn()
         val vm = ProfileViewModel(app.auth, app.attendance, app.bookings, app.events)
         keepCollecting(vm.state)
         vm.requestSignOut()
         advanceUntilIdle()
-        assertNull(vm.state.value.signOutWarning)
+        // Nothing pending: the sheet still asks first, without a warning.
+        assertEquals(0, vm.state.value.signOutWarning)
+        assertFalse(vm.state.value.signOutConfirmed)
+        vm.confirmSignOut()
+        advanceUntilIdle()
         assertTrue(vm.state.value.signOutConfirmed)
     }
 

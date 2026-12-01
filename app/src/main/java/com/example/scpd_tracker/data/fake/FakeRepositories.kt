@@ -119,6 +119,9 @@ class FakeEventRepository(
     override suspend fun withdraw(eventId: String): Result<Unit> =
         if (canManageEvent(eventId)) online { backend.withdraw(eventId) } else denied()
 
+    override suspend fun deleteDraft(eventId: String): Result<Unit> =
+        if (canManageEvent(eventId)) online { backend.deleteDraft(eventId) } else denied()
+
     override suspend fun cancelEvent(eventId: String, reason: String): Result<Unit> =
         if (canManageEvent(eventId)) online { backend.cancelEvent(eventId, reason) } else denied()
 }

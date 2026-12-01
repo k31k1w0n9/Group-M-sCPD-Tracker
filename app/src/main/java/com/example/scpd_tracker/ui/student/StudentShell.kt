@@ -106,6 +106,10 @@ fun StudentShell(onSignOut: () -> Unit) {
         withFrameNanos { }
         focus.clearFocus(force = true)
         keyboard?.hide()
+        // The hero search can pick focus up again once the first layouts settle; clear it once more.
+        kotlinx.coroutines.delay(400)
+        focus.clearFocus(force = true)
+        keyboard?.hide()
     }
     // Notifications are not asked for here: see ui/components/NotificationPermission.kt (asked in context instead).
     val nav = rememberNavController()

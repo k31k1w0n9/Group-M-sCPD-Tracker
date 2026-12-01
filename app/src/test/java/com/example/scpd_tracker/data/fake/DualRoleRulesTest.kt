@@ -18,6 +18,22 @@ import org.junit.Test
 
 class DualRoleRulesTest {
     @Test
+    fun oneEmail_signsInToBothSides_withClubSeat() = runTest {
+        val app = TestApp(backgroundScope)
+        for (role in AccountRole.entries) {
+            val result = app.backend.signIn(FakeData.COMMITTEE_TECH_2, FakeData.PASSWORD, role)
+            assertTrue("$role", result is com.example.scpd_tracker.model.SignInResult.Success)
+            val user = (result as com.example.scpd_tracker.model.SignInResult.Success).user
+            assertEquals(role, user.role)
+            assertEquals("Lee Wei Jie", user.displayName)
+            assertEquals("Vice President", user.primaryMembership?.position)
+            assertEquals("Computer Science Society", user.primaryMembership?.clubName)
+        }
+        // A student with no committee seat still can't open the committee side.
+        assertEquals(com.example.scpd_tracker.model.SignInResult.RoleNotAllowed, app.backend.signIn(FakeData.STUDENT_1, FakeData.PASSWORD, AccountRole.Committee))
+    }
+
+    @Test
     fun committeeMember_booksAnotherClubAsStudent() = runTest {
         val app = TestApp(backgroundScope)
         app.auth.signIn(FakeData.COMMITTEE_TECH, FakeData.PASSWORD, AccountRole.Student)

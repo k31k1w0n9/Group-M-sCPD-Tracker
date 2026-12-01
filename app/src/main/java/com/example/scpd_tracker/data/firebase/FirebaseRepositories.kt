@@ -127,6 +127,8 @@ class FirebaseEventRepository(
                 "capacity" to (form.capacity.trim().toIntOrNull()?.coerceIn(0, Policy.MAX_CAPACITY) ?: 0),
                 "tags" to form.tags, "attendanceMode" to form.attendanceMode.name, "pointsRequested" to form.pointsRequested,
                 "pointsJustification" to form.pointsJustification.trim().ifEmpty { null },
+                // shortcut: the Spark plan has no Cloud Storage, so only the file labels reach Firestore; the files stay on the phone. Upload them once the project moves to Blaze.
+                "posterFile" to form.posterLabel.ifEmpty { null }, "venueApprovalFile" to form.venueDocLabel.ifEmpty { null },
             )
             if (existing != null) {
                 db.collection(Collections.EVENTS).document(existing.id).update(content).await()
@@ -176,6 +178,14 @@ class FirebaseEventRepository(
         if (event.reviewStatus != ReviewStatus.PendingReview) throw IllegalStateException("Only a pending submission can be withdrawn.")
         db.collection(Collections.EVENTS).document(eventId)
             .update(mapOf("reviewStatus" to ReviewStatus.Draft.name, "submittedAt" to null)).await()
+        Unit
+    }
+
+    override suspend fun deleteDraft(eventId: String): Result<Unit> = online(network) {
+        val event = eventNow(eventId) ?: throw NoSuchElementException("Event not found")
+        if (!canManage(event.clubId)) throw denied()
+        if (event.reviewStatus != ReviewStatus.Draft) throw IllegalStateException("Only a draft can be deleted.")
+        db.collection(Collections.EVENTS).document(eventId).delete().await()
         Unit
     }
 

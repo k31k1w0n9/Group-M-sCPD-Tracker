@@ -130,6 +130,8 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
             pointsJustification = form.pointsJustification.trim().ifEmpty { null },
             organiserContact = FakeData.clubContacts[clubId] ?: "s-cpd@nottingham.edu.my",
             poster = existing?.poster ?: PosterArt.Teal,
+            posterUri = form.posterUri.ifEmpty { null }, posterFile = form.posterLabel.ifEmpty { null },
+            venueApprovalFile = form.venueDocLabel.ifEmpty { null },
         )
         events.update { it + (id to event) }
         Result.success(id)
@@ -153,6 +155,13 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
         val event = events.value[eventId] ?: return Result.failure(NoSuchElementException("Event not found"))
         if (event.reviewStatus != ReviewStatus.PendingReview) return Result.failure(IllegalStateException("Only a pending submission can be withdrawn."))
         updateEvent(eventId) { it.copy(reviewStatus = ReviewStatus.Draft, submittedAt = null) }
+        Result.success(Unit)
+    }
+
+    suspend fun deleteDraft(eventId: String): Result<Unit> = mutex.withLock {
+        val event = events.value[eventId] ?: return Result.failure(NoSuchElementException("Event not found"))
+        if (event.reviewStatus != ReviewStatus.Draft) return Result.failure(IllegalStateException("Only a draft can be deleted."))
+        events.update { it - eventId }
         Result.success(Unit)
     }
 

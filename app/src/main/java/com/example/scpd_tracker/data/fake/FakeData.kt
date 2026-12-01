@@ -6,6 +6,8 @@ import com.example.scpd_tracker.domain.StreakCalculator
 import com.example.scpd_tracker.model.AccountRole
 import com.example.scpd_tracker.model.AttendanceMode
 import com.example.scpd_tracker.model.Booking
+import com.example.scpd_tracker.model.ClubMembership
+import com.example.scpd_tracker.model.CommitteeAccess
 import com.example.scpd_tracker.model.BookingStatus
 import com.example.scpd_tracker.model.Event
 import com.example.scpd_tracker.model.EventState
@@ -39,6 +41,8 @@ object FakeData {
     const val STUDENT_2 = "student2@scpd.example"
     const val COMMITTEE_TECH = "committee.tech@scpd.example"
     const val COMMITTEE_ARTS = "committee.arts@scpd.example"
+    /** A second CS Society committee member, so one club has more than one personal login. */
+    const val COMMITTEE_TECH_2 = "committee2.tech@scpd.example"
 
     const val LIVE_EVENT = "leadership-workshop"
 
@@ -48,6 +52,9 @@ object FakeData {
         "rotaract" to "Rotaract Club of the University of Nottingham Malaysia",
         "sports" to "Sports Council",
     )
+    private fun membership(clubId: String, position: String, access: CommitteeAccess) =
+        ClubMembership(clubId, clubNames.getValue(clubId), position, access)
+
     val clubContacts = mapOf(
         "cs-society" to "cssociety@nottingham.edu.my",
         "arts-club" to "artsclub@nottingham.edu.my",
@@ -161,8 +168,10 @@ object FakeData {
         val accounts = buildList {
             add(FakeBackend.Account(UserProfile("u-aisha", "Aisha Rahman", STUDENT_1, AccountRole.Student, "20612345", interests = listOf("Tech", "Career"), hasChosenInterests = true), PASSWORD))
             add(FakeBackend.Account(UserProfile("u-daniel", "Daniel Lim", STUDENT_2, AccountRole.Student, "20654321", interests = listOf("Sports", "Volunteering")), PASSWORD))
-            add(FakeBackend.Account(UserProfile("u-cs", "Computer Science Society", COMMITTEE_TECH, AccountRole.Committee, studentId = "20692001", clubIds = listOf("cs-society"), interests = listOf("Tech", "Career"), hasChosenInterests = true), PASSWORD))
-            add(FakeBackend.Account(UserProfile("u-arts", "Arts Club", COMMITTEE_ARTS, AccountRole.Committee, studentId = "20692002", clubIds = listOf("arts-club"), interests = listOf("Arts"), hasChosenInterests = true), PASSWORD))
+            // Committee members are students too: one email signs in to either side (same as the Firebase seed).
+            add(FakeBackend.Account(UserProfile("u-cs", "Hana Yusof", COMMITTEE_TECH, AccountRole.Committee, studentId = "20692001", clubIds = listOf("cs-society"), interests = listOf("Tech", "Career"), hasChosenInterests = true, memberships = listOf(membership("cs-society", "President", CommitteeAccess.Owner))), PASSWORD))
+            add(FakeBackend.Account(UserProfile("u-cs-com", "Lee Wei Jie", COMMITTEE_TECH_2, AccountRole.Committee, studentId = "20692003", clubIds = listOf("cs-society"), interests = listOf("Tech"), hasChosenInterests = true, memberships = listOf(membership("cs-society", "Vice President", CommitteeAccess.Committee))), PASSWORD))
+            add(FakeBackend.Account(UserProfile("u-arts", "Mei Tan", COMMITTEE_ARTS, AccountRole.Committee, studentId = "20692002", clubIds = listOf("arts-club"), interests = listOf("Arts"), hasChosenInterests = true, memberships = listOf(membership("arts-club", "President", CommitteeAccess.Owner))), PASSWORD))
             classmates.forEachIndexed { i, name ->
                 add(FakeBackend.Account(UserProfile("u-c$i", name, "c$i@scpd.example", AccountRole.Student, "2060${1000 + i}"), "not-used"))
             }

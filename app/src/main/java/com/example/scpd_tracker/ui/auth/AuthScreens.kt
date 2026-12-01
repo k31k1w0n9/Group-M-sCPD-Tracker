@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -196,6 +199,8 @@ private fun AuthField(
     focusRequester: FocusRequester = remember { FocusRequester() }, secret: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // Every secret field starts masked; the eye reveals it until tapped again.
+    var revealed by rememberSaveable { mutableStateOf(false) }
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -207,7 +212,7 @@ private fun AuthField(
         singleLine = true,
         textStyle = type.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onNext = { onIme() }, onDone = { onIme() }),
         decorationBox = { inner ->
@@ -220,9 +225,25 @@ private fun AuthField(
                 verticalArrangement = Arrangement.spacedBy(spacing.space1),
             ) {
                 Text(label, style = type.labelSmall, color = colors.onSurfaceVariant)
-                Box {
-                    if (value.isEmpty()) Text(placeholder, style = type.bodyLarge, color = ScpdTheme.colors.textTertiary)
-                    inner()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) Text(placeholder, style = type.bodyLarge, color = ScpdTheme.colors.textTertiary)
+                        inner()
+                    }
+                    if (secret) {
+                        // 48dp target; the label says what a tap will do, and the state is announced.
+                        IconButton(
+                            onClick = { revealed = !revealed },
+                            modifier = Modifier.size(48.dp).semantics { stateDescription = if (revealed) "Password shown" else "Password hidden" },
+                        ) {
+                            Icon(
+                                // The icon shows the current state: crossed eye while the password is hidden.
+                                if (revealed) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                contentDescription = if (revealed) "Hide password" else "Show password",
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         },

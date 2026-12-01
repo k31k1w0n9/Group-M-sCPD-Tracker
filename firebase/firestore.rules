@@ -81,7 +81,8 @@ service cloud.firestore {
     match /events/{eventId} {
       allow read: if signedIn() && (
         resource.data.reviewStatus == 'Approved' || isClubMember(resource.data.clubId) || isAdmin());
-      allow delete: if isAdmin();
+      // A club manager may delete its own draft; a draft was never public, so no bookings exist.
+      allow delete: if isAdmin() || (isClubManager(resource.data.clubId) && resource.data.reviewStatus == 'Draft' && resource.data.bookedCount == 0);
 
       allow create: if isAdmin() || (
         isClubManager(incoming().clubId)
@@ -106,7 +107,9 @@ service cloud.firestore {
           && e.start is timestamp && e.end is timestamp
           && e.attendanceMode in ['ArrivalOnly', 'ArrivalAndCheckpoint']
           && e.pointsRequested is bool
-          && e.tags is list && e.tags.size() <= 6;
+          && e.tags is list && e.tags.size() <= 6
+          && (e.get('posterFile', null) == null || (e.posterFile is string && e.posterFile.size() <= 200))
+          && (e.get('venueApprovalFile', null) == null || (e.venueApprovalFile is string && e.venueApprovalFile.size() <= 200));
       }
 
       // What the office needs before it can review the event (the phone runs EventFormValidator for the details).

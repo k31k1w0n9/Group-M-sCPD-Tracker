@@ -83,6 +83,8 @@ fun DocumentSnapshot.toEvent(): Event? {
         attendanceMode = enumOr(getString("attendanceMode"), AttendanceMode.ArrivalOnly),
         pointsRequested = getBoolean("pointsRequested") ?: true,
         pointsJustification = getString("pointsJustification"),
+        posterFile = getString("posterFile"),
+        venueApprovalFile = getString("venueApprovalFile"),
         organiserContact = getString("organiserContact") ?: "s-cpd@nottingham.edu.my",
         poster = posterFromKey(getString("poster")),
         featured = getBoolean("featured") ?: false,

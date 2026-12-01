@@ -57,7 +57,7 @@ internal fun HomeScreen(
         title = title,
         expandedTitle = if (state.browsing) title else if (state.greetingName.isBlank()) "Hello!" else "Hello, ${state.greetingName}!",
         subtitle = if (state.browsing) "Find your next campus event." else "Discover events, clubs and skills.",
-        search = { HomeSearch(state.query, onQuery) },
+        search = { HeroSearch(state.query, onQuery) },
     ) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("home_list")) {
             if (state.isOffline) item { OfflineBanner(body = "You're offline. Showing saved events; booking needs a connection.") }
@@ -69,11 +69,13 @@ internal fun HomeScreen(
                     ) {
                         if (!state.browsing) state.happeningNow?.let { HappeningNowCard(it) { onCheckIn(it.id) } }
                         if (!state.browsing) ProgressStrip(state.points, state.streakWeeks, onProgress)
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.space2),
-                        ) {
-                            state.filters.forEach { label -> HomeFilter(label, label == state.filter) { onFilter(label) } }
+                        if (state.browsing) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.space2),
+                            ) {
+                                state.filters.forEach { label -> HomeFilter(label, label == state.filter) { onFilter(label) } }
+                            }
                         }
                         if (state.showFeatured) {
                             state.featured?.let { featured ->
@@ -90,15 +92,15 @@ internal fun HomeScreen(
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (!state.isLoading && state.cards.isEmpty()) NoResults(state.query.isNotBlank() || state.browsing, onClearSearch)
+                        if (!state.isLoading && state.cards.isEmpty() && !state.showFeatured) NoResults(state.query.isNotBlank() || state.browsing, onClearSearch)
                     }
                 }
             }
             items(state.cards, key = { it.event.id }) { card ->
                 ReadableWidth {
                     Box(Modifier.padding(start = spacing.gutter, end = spacing.gutter, bottom = spacing.space4)) {
-                        // Home's "For you" list is a date timeline; Explore and search keep the poster cards.
-                        if (state.sectionTitle == "Coming up for you") ComingUpRow(card) { onOpenEvent(card.event.id) }
+                        // Home's recommendations are a date timeline for every chip; Explore and search keep the poster cards.
+                        if (state.recommended) ComingUpRow(card) { onOpenEvent(card.event.id) }
                         else EventCard(card) { onOpenEvent(card.event.id) }
                     }
                 }
@@ -116,7 +118,7 @@ private fun HappeningNowCard(event: Event, onCheckIn: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
             TagChip("Happening now", colors.surfaceContainerLowest, colors.onSecondaryContainer, Icons.Rounded.QrCodeScanner)
             Text(event.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium)
+            Text("${event.timeLabel}, ${event.venue}", style = MaterialTheme.typography.bodyMedium)
             Text(
                 if (event.requiresCheckpoint) "Scan on arrival, then again at the checkpoint." else "Scan the QR on the organiser's screen.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
@@ -150,6 +152,7 @@ private fun ProgressStrip(points: Int, streakWeeks: Int, onClick: () -> Unit) {
     }
 }
 
+
 @Composable
 private fun NoResults(searching: Boolean, onClear: () -> Unit) {
     val spacing = ScpdTheme.spacing
@@ -165,15 +168,16 @@ private fun NoResults(searching: Boolean, onClear: () -> Unit) {
     }
 }
 
+/** Search field on the campus hero; Home, Explore and My Events share it. */
 @Composable
-private fun HomeSearch(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun HeroSearch(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Search events, clubs or skills") {
     val focus = LocalFocusManager.current
     val spacing = ScpdTheme.spacing
     val extra = ScpdTheme.colors
     val shape = MaterialTheme.shapes.medium
     BasicTextField(
         value, onValueChange = onChange,
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = "Search events, clubs or skills" },
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = extra.onHero),
         cursorBrush = SolidColor(extra.onHero),
@@ -190,7 +194,7 @@ private fun HomeSearch(value: String, onChange: (String) -> Unit, modifier: Modi
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
                         Text(
-                            "Search events, clubs or skills", style = MaterialTheme.typography.bodyLarge,
+                            placeholder, style = MaterialTheme.typography.bodyLarge,
                             color = extra.onHeroMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -250,7 +254,7 @@ private fun EventFacts(card: EventCardUi) {
     val event = card.event
     Column(verticalArrangement = Arrangement.spacedBy(ScpdTheme.spacing.space1)) {
         Text(event.clubName, style = type.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${event.whenLabel} · ${event.venue}", style = type.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${event.whenLabel}, ${event.venue}", style = type.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             event.availability(card.booked), style = type.bodyMedium,
             color = if (event.isFull && !card.booked) MaterialTheme.colorScheme.error else muted,
@@ -295,7 +299,7 @@ private fun ComingUpRow(card: EventCardUi, onOpen: () -> Unit) {
                 Box(Modifier.padding(start = spacing.space3, end = spacing.space3, top = spacing.space3).clip(MaterialTheme.shapes.medium)) { EventPoster(event, featured = false) }
                 Column(Modifier.padding(start = spacing.space4, end = spacing.space4, top = spacing.space3, bottom = spacing.space2), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
                     Text(event.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text("${event.timeLabel}, ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     Text(card.reason, style = MaterialTheme.typography.labelMedium, color = colors.onTertiaryContainer)
                 }
                 TicketPerforation(cardPadding = spacing.space4, modifier = Modifier.padding(horizontal = spacing.space4))
@@ -306,7 +310,7 @@ private fun ComingUpRow(card: EventCardUi, onOpen: () -> Unit) {
                     PlacesStrip(event.bookedCount, event.capacity, Modifier.weight(1f))
                     val few = !event.isFull && event.placesLeft * 10 <= event.capacity
                     Text(
-                        if (event.isFull) "Full · waitlist" else "${event.placesLeft} of ${event.capacity} left",
+                        if (event.isFull) "Full, waitlist open" else "${event.placesLeft} of ${event.capacity} left",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (event.isFull || few) colors.error else colors.onSurfaceVariant,
                     )

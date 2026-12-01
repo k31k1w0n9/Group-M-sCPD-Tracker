@@ -69,11 +69,11 @@ const classmates = ['Aiden Tan', 'Bella Ong', 'Chen Wei', 'Divya Nair', 'Ethan L
 const people = [
   { uid: 'u-aisha', displayName: 'Aisha Rahman', email: 'student1@scpd.example', studentId: '20612345', interests: ['Tech', 'Career'], hasChosenInterests: true },
   { uid: 'u-daniel', displayName: 'Daniel Lim', email: 'student2@scpd.example', studentId: '20654321', interests: ['Sports', 'Volunteering'], hasChosenInterests: false },
-  { uid: 'u-cs', displayName: 'Computer Science Society', email: 'committee.tech@scpd.example', studentId: '20692001', clubIds: ['cs-society'], interests: ['Tech', 'Career'], hasChosenInterests: true },
+  { uid: 'u-cs', displayName: 'Hana Yusof', email: 'committee.tech@scpd.example', studentId: '20692001', clubIds: ['cs-society'], interests: ['Tech', 'Career'], hasChosenInterests: true },
   // Several personal accounts for one club (owner, committee, scanner): no shared club login.
-  { uid: 'u-cs-com', displayName: 'Lee Wei Jie (CS Society committee)', email: 'committee2.tech@scpd.example', studentId: '20692003', clubIds: ['cs-society'], interests: ['Tech'], hasChosenInterests: true },
-  { uid: 'u-cs-scan', displayName: 'Nur Aina (CS Society scanner)', email: 'scanner.tech@scpd.example', studentId: '20692004', clubIds: ['cs-society'], interests: ['Tech'], hasChosenInterests: true },
-  { uid: 'u-arts', displayName: 'Arts Club', email: 'committee.arts@scpd.example', studentId: '20692002', clubIds: ['arts-club'], interests: ['Arts'], hasChosenInterests: true },
+  { uid: 'u-cs-com', displayName: 'Lee Wei Jie', email: 'committee2.tech@scpd.example', studentId: '20692003', clubIds: ['cs-society'], interests: ['Tech'], hasChosenInterests: true },
+  { uid: 'u-cs-scan', displayName: 'Nur Aina', email: 'scanner.tech@scpd.example', studentId: '20692004', clubIds: ['cs-society'], interests: ['Tech'], hasChosenInterests: true },
+  { uid: 'u-arts', displayName: 'Mei Tan', email: 'committee.arts@scpd.example', studentId: '20692002', clubIds: ['arts-club'], interests: ['Arts'], hasChosenInterests: true },
   { uid: 'u-office', displayName: 's-CPD Office', email: 'office@scpd.example', studentId: null, admin: true },
   ...classmates.map((name, i) => ({ uid: `u-c${i}`, displayName: name, email: `c${i}@scpd.example`, studentId: `2060${1000 + i}` })),
 ];
@@ -186,10 +186,11 @@ async function main() {
     if (p.admin) b.set(db.doc(`admins/${p.uid}`), { name: p.displayName });
   }
   for (const [id, club] of Object.entries(clubs)) b.set(db.doc(`clubs/${id}`), club);
-  b.set(db.doc('clubs/cs-society/members/u-cs'), { role: 'owner', addedBy: 'u-office' });
-  b.set(db.doc('clubs/cs-society/members/u-cs-com'), { role: 'committee', addedBy: 'u-office' });
-  b.set(db.doc('clubs/cs-society/members/u-cs-scan'), { role: 'scanner', addedBy: 'u-office' });
-  b.set(db.doc('clubs/arts-club/members/u-arts'), { role: 'owner', addedBy: 'u-office' });
+  // Membership is keyed by the Auth uid (what the rules can see), with the email kept for the office to search.
+  b.set(db.doc('clubs/cs-society/members/u-cs'), { role: 'owner', position: 'President', email: 'committee.tech@scpd.example', addedBy: 'u-office' });
+  b.set(db.doc('clubs/cs-society/members/u-cs-com'), { role: 'committee', position: 'Vice President', email: 'committee2.tech@scpd.example', addedBy: 'u-office' });
+  b.set(db.doc('clubs/cs-society/members/u-cs-scan'), { role: 'scanner', position: 'Event crew', email: 'scanner.tech@scpd.example', addedBy: 'u-office' });
+  b.set(db.doc('clubs/arts-club/members/u-arts'), { role: 'owner', position: 'President', email: 'committee.arts@scpd.example', addedBy: 'u-office' });
   for (const e of events) b.set(db.doc(`events/${e.id}`), e.data);
   // The live event already has a check-in session, so the committee phone can show codes at once.
   b.set(db.doc('eventSecrets/leadership-workshop'), { secret: randomBytes(32).toString('hex'), createdBy: 'u-cs' });

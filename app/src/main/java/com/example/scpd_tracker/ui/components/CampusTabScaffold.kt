@@ -148,11 +148,12 @@ internal fun CampusTabScaffold(
 
 /** Artwork positions on the same sprite sheet used in the Refined v2 headers. */
 internal enum class CampusMascot(val scale: Float, val x: Float, val y: Float) {
-    Wave(3.9809f, -0.0095f, -0.0476f),
-    Calendar(3.9559f, -0.0063f, -1.0568f),
-    Scan(4f, -1f, -2.04f),
-    Garden(4.1523f, -2.0894f, -3.1523f),
-    Profile(3.9809f, -2.9619f, -3.02f),
+    // Square crops measured on gilbert_sheet.png: each holds the whole pose with no pixels from a neighbouring cell.
+    Wave(3.6243f, 0.0347f, 0.0116f),
+    Calendar(3.8585f, -0.0400f, -1.0185f),
+    Scan(4.0064f, -1.0607f, -2.0831f),
+    Garden(4.2945f, -2.0822f, -3.2808f),
+    Profile(3.5625f, -2.5682f, -2.7045f),
 }
 
 @Composable

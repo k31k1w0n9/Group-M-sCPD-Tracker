@@ -78,7 +78,7 @@ internal fun ProgressScreen(state: ProgressUiState, onHistory: () -> Unit) {
                     StampGrid(state.stamps, state.interests)
                     LedgerCard(state.entries)
                     StreakCard(state.streakWeeks, state.recentWeeks)
-                    PrimaryAction("View attendance history", onClick = onHistory)
+                    SecondaryAction("View attendance history", onClick = onHistory)
                 }
             }
         }
@@ -180,7 +180,7 @@ private fun LedgerCard(entries: List<LedgerRowUi>) {
                 )
                 Column(Modifier.weight(1f)) {
                     Text(row.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${row.date} · ${row.reason}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text("${row.date}, ${row.reason}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 Text(if (row.points > 0) "+${row.points}" else "${row.points}", style = MaterialTheme.typography.titleMedium)
             }
@@ -246,7 +246,7 @@ internal fun AttendanceHistoryScreen(state: ProgressUiState, onBack: () -> Unit)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                    Text("$verified verified · ${state.total} points", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$verified verified, ${state.total} points", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (state.records.isEmpty()) Text("No attendance yet. Your check-ins appear here after each event.", style = MaterialTheme.typography.bodyLarge)
                     state.records.forEach { HistoryCard(it) }
                 }
@@ -290,10 +290,10 @@ private fun HistoryCard(record: AttendanceRecord) {
             }
             TagChip(record.outcome.label, style.container, style.content, style.icon)
             if (record.outcome == AttendanceOutcome.VERIFIED && !record.pointsEligible) {
-                Text(record.pointsReason ?: "Attendance verified · no points awarded", style = type.bodySmall)
+                Text(record.pointsReason ?: "Attendance verified, no points awarded", style = type.bodySmall)
             }
             Text(
-                if (record.requiresCheckpoint) "Arrival: ${record.arrival.label} · Checkpoint: ${record.checkpoint.label}" else "Arrival: ${record.arrival.label}",
+                if (record.requiresCheckpoint) "Arrival: ${record.arrival.label}, checkpoint: ${record.checkpoint.label}" else "Arrival: ${record.arrival.label}",
                 style = type.bodyMedium, color = colors.onSurfaceVariant,
             )
             style.note?.let { Text(it, style = type.bodyMedium) }

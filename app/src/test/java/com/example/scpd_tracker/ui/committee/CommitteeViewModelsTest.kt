@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.scpd_tracker.data.fake.FakeData
 import com.example.scpd_tracker.data.fake.TestApp
 import com.example.scpd_tracker.domain.FormError
+import com.example.scpd_tracker.model.AttendanceOutcome
 import com.example.scpd_tracker.model.ReviewStatus
 import com.example.scpd_tracker.model.Stage
 import com.example.scpd_tracker.ui.MainDispatcherRule
@@ -206,5 +207,29 @@ class CommitteeViewModelsTest {
         advanceUntilIdle()
         assertEquals("Same phone used by another account", vm.state.value.rows.single().flagged)
         assertEquals(22, vm.state.value.counts[AttendeeFilter.All])
+    }
+
+    @Test
+    fun attendeeOutcome_followsFlagThenArrivalThenCheckpoint() {
+        val ok = com.example.scpd_tracker.model.StageStatus.VERIFIED
+        val none = com.example.scpd_tracker.model.StageStatus.NOT_SCANNED
+        fun row(a: com.example.scpd_tracker.model.StageStatus, c: com.example.scpd_tracker.model.StageStatus, flag: String? = null) =
+            com.example.scpd_tracker.model.AttendeeRow("u", "N", "1", a, c, flag)
+        assertEquals(AttendanceOutcome.UNDER_REVIEW, row(ok, ok, "x").outcome(true))
+        assertEquals(AttendanceOutcome.NO_SHOW, row(none, none).outcome(true))
+        assertEquals(AttendanceOutcome.INCOMPLETE, row(ok, none).outcome(true))
+        assertEquals(AttendanceOutcome.VERIFIED, row(ok, none).outcome(false))
+        assertEquals(AttendanceOutcome.VERIFIED, row(ok, ok).outcome(true))
+    }
+
+    @Test
+    fun deleteDraft_onlyRemovesDrafts() = runTest {
+        val app = committee()
+        val id = app.events.saveDraft("cs-society", com.example.scpd_tracker.domain.EventForm(title = "Draft night"), null).getOrThrow()
+        assertTrue(app.events.deleteDraft(id).isSuccess)
+        assertNull(app.backend.events.value[id])
+        // A submission under review is not a draft, so it stays.
+        assertTrue(app.events.deleteDraft("prototype-playground").isFailure)
+        assertNotEquals(null, app.backend.events.value["prototype-playground"])
     }
 }

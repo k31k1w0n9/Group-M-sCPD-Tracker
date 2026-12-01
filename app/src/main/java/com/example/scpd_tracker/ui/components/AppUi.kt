@@ -1,5 +1,8 @@
 package com.example.scpd_tracker.ui.components
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,12 +12,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -94,13 +101,14 @@ internal fun PrimaryAction(
 }
 
 @Composable
-internal fun SecondaryAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SecondaryAction(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = ScpdTheme.spacing.buttonHeight),
         shape = PillShape,
-        border = BorderStroke(1.dp, colors.primary),
+        border = BorderStroke(1.dp, if (enabled) colors.primary else colors.outlineVariant),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surfaceContainerLowest, contentColor = colors.primary),
     ) {
         // Same weight as the primary label so the secondary action never reads as disabled (audit 3.9).
@@ -171,8 +179,9 @@ internal fun BottomActionBar(
 ) {
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
+    // Pinned above the system navigation bar on screens without the tab bar, so the last action is never covered.
     Surface(modifier.fillMaxWidth(), color = colors.surfaceContainerLowest) {
-        Column {
+        Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = colors.outlineVariant)
             ReadableWidth {
                 Column(
@@ -193,20 +202,23 @@ internal fun BottomActionBar(
     }
 }
 
-internal enum class BannerTone { Info, Success, Warning }
+internal enum class BannerTone { Info, Success, Warning, Neutral }
 
 /**
  * Inline status that stays on the screen it describes. Used instead of pop-up dialogs for errors,
  * confirmations of completed actions and persistent states such as "You're booked".
  */
 @Composable
-internal fun StatusBanner(title: String, modifier: Modifier = Modifier, body: String? = null, tone: BannerTone = BannerTone.Info) {
+internal fun StatusBanner(
+    title: String, modifier: Modifier = Modifier, body: String? = null, tone: BannerTone = BannerTone.Info, icon: ImageVector? = null,
+) {
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
-    val (container, iconTint, icon) = when (tone) {
+    val (container, iconTint, toneIcon) = when (tone) {
         BannerTone.Info -> Triple(colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.Info)
         BannerTone.Success -> Triple(colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
         BannerTone.Warning -> Triple(colors.tertiaryContainer, colors.onTertiaryContainer, Icons.Rounded.WarningAmber)
+        BannerTone.Neutral -> Triple(colors.surfaceContainerLowest, colors.onSurface, Icons.Rounded.Lock)
     }
     Surface(
         modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -217,7 +229,7 @@ internal fun StatusBanner(title: String, modifier: Modifier = Modifier, body: St
             horizontalArrangement = Arrangement.spacedBy(spacing.space3),
             verticalAlignment = Alignment.Top,
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = iconTint)
+            Icon(icon ?: toneIcon, contentDescription = null, Modifier.size(22.dp), tint = iconTint)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
@@ -259,5 +271,95 @@ internal fun ActionRow(
 internal fun ReadableWidth(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = ScpdTheme.spacing.maxContentWidth).fillMaxWidth(), content = content)
+    }
+}
+
+/**
+ * Identity card used by the student Profile and the committee Account: a 76dp initials avatar with a 2dp border sits
+ * half above the card, and [content] (name, details, chips) is centred underneath.
+ */
+@Composable
+internal fun IdentityCard(
+    initials: String,
+    modifier: Modifier = Modifier,
+    avatarTag: String = "profile_avatar",
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    val avatarSize = 76.dp
+    val avatarRadius = avatarSize / 2
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Surface(modifier.fillMaxWidth().padding(top = avatarRadius), color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+            Column(
+                Modifier.padding(horizontal = spacing.space4).padding(top = avatarRadius + spacing.space3, bottom = spacing.space4),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.space2),
+                content = content,
+            )
+        }
+        Box(
+            Modifier.size(avatarSize).background(colors.secondaryContainer, CircleShape)
+                .border(2.dp, colors.outlineVariant, CircleShape).testTag(avatarTag),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(initials, style = MaterialTheme.typography.titleLarge, color = colors.onSecondaryContainer)
+        }
+    }
+}
+
+/**
+ * Sign-out confirmation for both sides (Figma frames 51 and 54). Scans still on the phone show as a warning
+ * banner inside the sheet, not as a separate dialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SignOutSheet(pendingScans: Int, onConfirm: () -> Unit, onDismiss: () -> Unit, savedNote: String = "Your bookings and progress stay saved.") {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLowest) {
+        Column(Modifier.padding(horizontal = spacing.gutter).padding(bottom = spacing.space6), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                Text("Sign out of s-CPD?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+            if (pendingScans > 0) {
+                StatusBanner(
+                    "Check-ins not synced yet", tone = BannerTone.Warning,
+                    body = "$pendingScans check-in${if (pendingScans == 1) " is" else "s are"} saved on this phone only. " +
+                        "Signing out now loses them and they earn no points. Reconnect first to upload them.",
+                )
+            } else {
+                Text(savedNote, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            PrimaryAction(if (pendingScans > 0) "Sign out anyway" else "Sign out", onClick = onConfirm)
+            SecondaryAction(if (pendingScans > 0) "Stay signed in" else "Cancel", onClick = onDismiss)
+        }
+    }
+}
+
+/** Pill segmented control (My Events, committee Events), as Figma "Segmented tabs": grey track, white selected pill, 48dp targets. */
+@Composable
+internal fun SegmentedTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().clip(CircleShape).background(colors.outlineVariant).padding(4.dp)) {
+        labels.forEachIndexed { i, label ->
+            val isSelected = i == selected
+            Surface(
+                onClick = { onSelect(i) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { this.selected = isSelected },
+                color = if (isSelected) colors.surfaceContainerLowest else colors.outlineVariant,
+                contentColor = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+                shape = CircleShape,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        label, style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                        ),
+                    )
+                }
+            }
+        }
     }
 }

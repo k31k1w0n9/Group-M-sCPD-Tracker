@@ -91,7 +91,7 @@ class AppContainer(context: Context) {
     }
 
     val notificationSettings = NotificationSettingsStore(context)
-    private val eventNotifications = EventNotificationMonitor(context, notificationFeed, auth, notificationSettings, clock, appScope)
+    private val eventNotifications = EventNotificationMonitor(context, notificationFeed, auth, { events.clubEvents(it) }, notificationSettings, clock, appScope)
 
     /** Scans still waiting on the phone for the signed-in account (used by the background sync job). */
     suspend fun pendingScanCount(): Int = attendance.pendingCount().first()

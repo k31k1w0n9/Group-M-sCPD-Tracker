@@ -24,9 +24,11 @@ data class ProfileUiState(
     val name: String = "",
     val initials: String = "",
     val studentId: String = "",
+    /** Shown under the last Account row, as in Figma frame 25 (408:3043). */
+    val email: String = "",
     val interests: List<String> = emptyList(),
     val pendingCount: Int = 0,
-    /** Set when the student tries to sign out with scans still on the phone. */
+    /** Set while the sign-out sheet is open: how many scans are still only on the phone (0 for none). */
     val signOutWarning: Int? = null,
     /** True once signing out is confirmed; the screen then hands over to the shell. */
     val signOutConfirmed: Boolean = false,
@@ -59,6 +61,7 @@ class ProfileViewModel(
             name = user?.displayName.orEmpty(),
             initials = user?.displayName.orEmpty().split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
             studentId = user?.studentId.orEmpty(),
+            email = user?.email.orEmpty(),
             interests = user?.interests.orEmpty(),
             pendingCount = pending,
             checkIn = if (user != null) activeCheckIn else null,
@@ -69,7 +72,7 @@ class ProfileViewModel(
     fun requestSignOut() {
         viewModelScope.launch {
             val pending = attendance.pendingCount().first()
-            local.update { if (pending > 0) it.copy(signOutWarning = pending) else it.copy(signOutConfirmed = true) }
+            local.update { it.copy(signOutWarning = pending) }
         }
     }
 

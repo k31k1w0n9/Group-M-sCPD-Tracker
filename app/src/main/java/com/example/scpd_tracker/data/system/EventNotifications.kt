@@ -36,6 +36,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -118,10 +121,10 @@ class EventReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         val app = applicationContext as ScpdApplication
         val settings = app.container.notificationSettings.settings.first()
         val uid = inputData.getString(KEY_USER) ?: return Result.success()
-        if (!ReminderSchedule.canNotifyStudent(uid, app.container.notificationSettings.reminderRecipient.first()) ||
-            !settings.eventReminders) {
-            return Result.success()
-        }
+        val checkIn = inputData.getString(KEY_KIND) == KIND_CHECK_IN
+        val allowed = if (checkIn) settings.checkInReminders && app.container.auth.currentUser.value?.uid == uid
+            else ReminderSchedule.canNotifyStudent(uid, app.container.notificationSettings.reminderRecipient.first()) && settings.eventReminders
+        if (!allowed) return Result.success()
         val eventId = inputData.getString(KEY_EVENT) ?: return Result.success()
         val title = inputData.getString(KEY_TITLE) ?: return Result.success()
         val venue = inputData.getString(KEY_VENUE) ?: return Result.success()
@@ -143,10 +146,17 @@ class EventReminderWorker(context: Context, params: WorkerParameters) : Coroutin
             }
             return Result.success()
         }
-        EventNotifications.sendEvent(
-            applicationContext, eventId, title, start, venue,
-            "Event reminder", "Your booked event is coming up.", "reminder-$hours",
-        )
+        if (checkIn) {
+            EventNotifications.sendEvent(
+                applicationContext, eventId, title, start, venue,
+                "Open check-in", "Your club's event starts in an hour. Open check-in from the Check-in tab when students arrive.", "checkin-reminder",
+            )
+        } else {
+            EventNotifications.sendEvent(
+                applicationContext, eventId, title, start, venue,
+                "Event reminder", "Your booked event is coming up.", "reminder-$hours",
+            )
+        }
         return Result.success()
     }
 
@@ -158,6 +168,8 @@ class EventReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         const val KEY_START = "start"
         const val KEY_HOURS = "hours"
         const val KEY_WORK = "work"
+        const val KEY_KIND = "kind"
+        const val KIND_CHECK_IN = "checkin"
     }
 }
 
@@ -177,6 +189,8 @@ internal class EventNotificationMonitor(
     private val context: Context,
     private val feed: NotificationFeed,
     auth: AuthRepository,
+    /** The committee member's own club events, for review decisions and check-in reminders. */
+    private val clubEvents: (String) -> kotlinx.coroutines.flow.Flow<List<Event>>,
     private val settings: NotificationSettingsStore,
     private val clock: AppClock,
     scope: CoroutineScope,
@@ -189,6 +203,10 @@ internal class EventNotificationMonitor(
     )
 
     private val work = WorkManager.getInstance(context)
+    /** Last review status seen per club event; the first sight only records it, so old decisions never alert. */
+    // shortcut: kept in memory, so a decision made while the app was closed alerts on the next launch only if this run saw the earlier status; persist it if that matters.
+    private val reviewSeen = mutableMapOf<String, com.example.scpd_tracker.model.ReviewStatus>()
+    private val committeeScheduled = mutableMapOf<String, Long>()
     private val scheduled = mutableMapOf<String, Pair<Long, Int>>()
     private val seenAlerts = mutableSetOf<String>()
     private var lastUid: String? = null
@@ -202,6 +220,14 @@ internal class EventNotificationMonitor(
             }.collect { schedule(it) }
         }
         scope.launch {
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            auth.currentUser.flatMapLatest { user ->
+                val clubId = user?.takeIf { it.role == AccountRole.Committee }?.clubIds?.firstOrNull()
+                if (clubId == null) flowOf(user to emptyList<Event>()) else clubEvents(clubId).map { user to it }
+            }.combine(settings.settings) { pair, prefs -> Triple(pair.first, pair.second, prefs) }
+                .collect { (user, events, prefs) -> committeeAlerts(user, events, prefs) }
+        }
+        scope.launch {
             combine(auth.currentUser, feed.alerts) { user, alerts -> user to alerts }.collect { (user, alerts) ->
                 if (user?.role != AccountRole.Student) return@collect
                 // deliver pending alerts when the student returns to the app.
@@ -209,6 +235,52 @@ internal class EventNotificationMonitor(
                     if (postAlert(alert)) seenAlerts.add(alert.id)
                 }
             }
+        }
+    }
+
+    private fun committeeAlerts(user: UserProfile?, events: List<Event>, prefs: NotificationPreferences) {
+        if (user?.role != AccountRole.Committee) {
+            reviewSeen.clear()
+            committeeScheduled.keys.forEach(work::cancelUniqueWork)
+            committeeScheduled.clear()
+            return
+        }
+        // Review decisions: alert when a submitted event changes to a decision.
+        events.forEach { event ->
+            val before = reviewSeen.put(event.id, event.reviewStatus)
+            val decided = event.reviewStatus in setOf(
+                com.example.scpd_tracker.model.ReviewStatus.Approved,
+                com.example.scpd_tracker.model.ReviewStatus.ChangesRequested,
+                com.example.scpd_tracker.model.ReviewStatus.Rejected,
+            )
+            val inQuiet = prefs.quietHours && ReminderSchedule.inQuietHours(clock.now().atZone(ReminderSchedule.zone))
+            if (before != null && before != event.reviewStatus && decided && prefs.reviewDecisions && !inQuiet) {
+                EventNotifications.sendEvent(
+                    context, event.id, event.title, event.start.toInstant().toEpochMilli(), event.venue,
+                    event.reviewStatus.label, event.reviewComment ?: "Open Events to see the decision.", "review-${event.reviewStatus.name}",
+                )
+            }
+        }
+        // Check-in reminders: one hour before each approved, upcoming event of the club.
+        val now = clock.now().toEpochMilli()
+        val desired = if (!prefs.checkInReminders) emptyMap() else events
+            .filter { it.reviewStatus == com.example.scpd_tracker.model.ReviewStatus.Approved && !it.isCancelled }
+            .associate { "checkin:${user.uid}:${it.id}" to it }
+            .filterValues { it.start.toInstant().toEpochMilli() - TimeUnit.HOURS.toMillis(1) > now }
+        (committeeScheduled.keys - desired.keys).forEach { work.cancelUniqueWork(it); committeeScheduled.remove(it) }
+        desired.forEach { (key, event) ->
+            val at = event.start.toInstant().toEpochMilli() - TimeUnit.HOURS.toMillis(1)
+            if (committeeScheduled[key] == at) return@forEach
+            val request = OneTimeWorkRequestBuilder<EventReminderWorker>()
+                .setInitialDelay(at - now, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf(
+                    EventReminderWorker.KEY_USER to user.uid, EventReminderWorker.KEY_EVENT to event.id,
+                    EventReminderWorker.KEY_TITLE to event.title, EventReminderWorker.KEY_VENUE to event.venue,
+                    EventReminderWorker.KEY_START to event.start.toInstant().toEpochMilli(), EventReminderWorker.KEY_HOURS to 1,
+                    EventReminderWorker.KEY_WORK to key, EventReminderWorker.KEY_KIND to EventReminderWorker.KIND_CHECK_IN,
+                )).build()
+            work.enqueueUniqueWork(key, ExistingWorkPolicy.REPLACE, request)
+            committeeScheduled[key] = at
         }
     }
 

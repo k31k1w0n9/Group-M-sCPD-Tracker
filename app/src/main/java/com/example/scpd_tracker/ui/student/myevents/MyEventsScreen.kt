@@ -70,7 +70,7 @@ internal fun MyEventsRoute(
     ShowMessages(vm.messages.messages)
     BackHandler(state.page != MyEventsPage.List) { vm.backToList() }
     when (state.page) {
-        MyEventsPage.List -> MyEventsList(state, vm::selectTab, vm::openBooking, onBrowse, onEditInterests, onCheckIn, onHistory)
+        MyEventsPage.List -> MyEventsList(state, vm::selectTab, vm::openBooking, onBrowse, onEditInterests, onCheckIn, onHistory, vm::onQuery)
         MyEventsPage.Details -> BookingDetails(state, vm::backToList, vm::askCancel, vm::dismissCancel, vm::confirmCancel, onCheckIn)
         MyEventsPage.Cancelled -> BookingCancelled(state, vm::backToList, onBrowse)
     }
@@ -85,12 +85,15 @@ internal fun MyEventsList(
     onEditInterests: () -> Unit,
     onCheckIn: (String) -> Unit,
     onHistory: () -> Unit,
+    onQuery: (String) -> Unit = {},
 ) {
     val spacing = ScpdTheme.spacing
+    val searching = state.query.isNotBlank()
     CampusTabScaffold(
         title = "My Events",
         subtitle = "Good things on your calendar.",
         mascot = CampusMascot.Calendar,
+        search = { com.example.scpd_tracker.ui.student.home.HeroSearch(state.query, onQuery, placeholder = "Search your bookings") },
     ) {
         if (state.isOffline) OfflineBanner()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -99,13 +102,20 @@ internal fun MyEventsList(
                     MyEventsTabs(state.tab, state.waitlisted.size, onTab)
                     when (state.tab) {
                         MyEventsTab.Upcoming ->
-                            if (state.upcoming.isEmpty()) EmptyBookings(onBrowse, onEditInterests)
+                            if (state.upcoming.isEmpty() && searching) EmptyNote("No bookings match", "Try another word, or clear the search.")
+                            else if (state.upcoming.isEmpty()) EmptyBookings(onBrowse, onEditInterests)
                             else state.upcoming.forEach { BookingCard(it, onOpen = { onOpen(it.booking.id) }, onCheckIn = { onCheckIn(it.event.id) }) }
                         MyEventsTab.Waitlist ->
-                            if (state.waitlisted.isEmpty()) EmptyNote("No waitlists", "When an event is full, join its waitlist and it shows here.")
+                            if (state.waitlisted.isEmpty()) {
+                                if (searching) EmptyNote("No waitlists match", "Try another word, or clear the search.")
+                                else EmptyNote("No waitlists", "When an event is full, join its waitlist and it shows here.")
+                            }
                             else state.waitlisted.forEach { WaitlistCard(it) { onOpen(it.booking.id) } }
                         MyEventsTab.Past -> {
-                            if (state.past.isEmpty()) EmptyNote("No previous bookings yet", "Your completed and cancelled events will appear here.")
+                            if (state.past.isEmpty()) {
+                                if (searching) EmptyNote("No past bookings match", "Try another word, or clear the search.")
+                                else EmptyNote("No previous bookings yet", "Your completed and cancelled events will appear here.")
+                            }
                             else state.past.forEach { PastCard(it) }
                             SecondaryAction("View attendance history", onClick = onHistory)
                         }
@@ -118,29 +128,17 @@ internal fun MyEventsList(
 
 @Composable
 private fun MyEventsTabs(selected: MyEventsTab, waitlistCount: Int, onTab: (MyEventsTab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(colors.outlineVariant).padding(4.dp)) {
-        MyEventsTab.entries.forEach { tab ->
-            val isSelected = tab == selected
-            Surface(
-                onClick = { onTab(tab) },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                color = if (isSelected) colors.primary else colors.outlineVariant,
-                contentColor = if (isSelected) colors.onPrimary else colors.onSurface,
-                shape = CircleShape,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(if (tab == MyEventsTab.Waitlist && waitlistCount > 0) "${tab.label} ($waitlistCount)" else tab.label, style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-    }
+    SegmentedTabs(
+        labels = MyEventsTab.entries.map { if (it == MyEventsTab.Waitlist && waitlistCount > 0) "${it.label} ($waitlistCount)" else it.label },
+        selected = MyEventsTab.entries.indexOf(selected),
+        onSelect = { onTab(MyEventsTab.entries[it]) },
+    )
 }
 
 @Composable
 private fun EmptyBookings(onBrowse: () -> Unit, onEditInterests: () -> Unit) {
     val spacing = ScpdTheme.spacing
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.extraLarge) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
         Column(
             Modifier.fillMaxWidth().padding(spacing.space5),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -171,17 +169,18 @@ private fun BookingCard(card: BookingCardUi, onOpen: () -> Unit, onCheckIn: () -
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
     val event = card.event
-    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.testTag("booking_card")) {
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("booking_card")) {
         Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
             TagChip("Confirmed", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
             Text(event.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(event.clubName, style = MaterialTheme.typography.titleSmall)
-            Text("${event.whenLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text("${event.whenLabel}, ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             TicketPerforation(cardPadding = spacing.space4)
             if (card.checkInOpen) {
                 Text("Check-in is open", style = MaterialTheme.typography.titleSmall)
                 ScanTimeline(event, arrival = card.arrival, checkpoint = card.checkpoint)
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.space2), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
                     StatusChip(card.arrival, "${Stage.Arrival.label}: ${card.arrival.label}")
                     if (event.requiresCheckpoint) StatusChip(card.checkpoint, "${Stage.Checkpoint.label}: ${card.checkpoint.label}")
                 }
@@ -190,7 +189,7 @@ private fun BookingCard(card: BookingCardUi, onOpen: () -> Unit, onCheckIn: () -
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
                     Icon(Icons.Rounded.AccessTime, null, Modifier.size(18.dp), tint = ScpdTheme.colors.textTertiary)
                     Text(
-                        if (event.requiresCheckpoint) "Check-in opens on the day · 2 scans needed" else "Check-in opens on the day",
+                        if (event.requiresCheckpoint) "Check-in opens on the day. 2 scans needed." else "Check-in opens on the day",
                         style = MaterialTheme.typography.bodyMedium, color = ScpdTheme.colors.textTertiary,
                     )
                 }
@@ -286,7 +285,7 @@ internal fun BookingDetails(
             ReadableWidth {
                 Column(Modifier.padding(horizontal = spacing.gutter, vertical = spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
                     Text(if (waitlisted) "Leave the waitlist?" else "Cancel your place?", style = MaterialTheme.typography.headlineSmall)
-                    Text("${card.event.title} · ${card.event.dateLabel}", style = MaterialTheme.typography.titleSmall)
+                    Text("${card.event.title}, ${card.event.dateLabel}", style = MaterialTheme.typography.titleSmall)
                     Text(if (waitlisted) "You lose your place in the queue." else "Your place goes to the next student on the waitlist.", style = MaterialTheme.typography.bodyLarge)
                     PrimaryAction(if (waitlisted) "Leave waitlist" else "Cancel booking", onClick = onConfirmCancel)
                     SecondaryAction("Keep it", onClick = onDismissCancel)
@@ -309,7 +308,7 @@ private fun BookingCancelled(state: MyEventsUiState, onBack: () -> Unit, onBrows
                     Image(painterResource(R.drawable.gilbert), null, Modifier.size(112.dp))
                     TagChip("Booking cancelled", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
                     Text("Your place has been released", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    state.cancelledEvent?.let { Text("${it.title} · ${it.dateLabel}", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
+                    state.cancelledEvent?.let { Text("${it.title}, ${it.dateLabel}", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
                     Text("Cancelled bookings earn no points or streak credit.", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                 }
             }

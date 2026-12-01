@@ -50,7 +50,8 @@ class M1ScreenFixesTest {
                 )
             }
         }
-        rule.onNodeWithTag("manage_event").performScrollTo().performClick()
+        // Tapping the approved card opens its management; its button opens bookings.
+        rule.onNodeWithTag("committee_event").performScrollTo().performClick()
         rule.runOnIdle { assertEquals("build-with-ai", opened) }
     }
 }

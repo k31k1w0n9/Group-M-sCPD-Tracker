@@ -14,6 +14,7 @@ import com.example.scpd_tracker.domain.EventFormValidator
 import com.example.scpd_tracker.domain.FormError
 import com.example.scpd_tracker.domain.Policy
 import com.example.scpd_tracker.model.AttendanceMode
+import com.example.scpd_tracker.model.AttendanceOutcome
 import com.example.scpd_tracker.model.AttendeeRow
 import com.example.scpd_tracker.model.BookingStatus
 import com.example.scpd_tracker.model.CheckInCode
@@ -69,7 +70,7 @@ class DashboardViewModel(
             val now = clock.now().atZone(Policy.ZONE)
             val approved = list.filter { it.reviewStatus == ReviewStatus.Approved && !it.isCancelled }
             DashboardUiState(
-                clubName = user.displayName,
+                clubName = user.primaryMembership?.clubName ?: user.displayName,
                 loading = false,
                 runnable = approved.filter { it.state == EventState.CheckInOpen || (it.end.isAfter(now) && it.start.toLocalDate() == now.toLocalDate()) },
                 upcoming = approved.filter { it.end.isAfter(now) },
@@ -166,6 +167,18 @@ class EventFormViewModel(
     fun onMode(mode: AttendanceMode) = set(MODE, mode.name)
     fun onPointsRequested(v: Boolean) = set(POINTS, v.toString())
     fun onJustification(v: String) = set(JUSTIFICATION, v)
+    fun onPoster(uri: String, label: String) { set(POSTER_URI, uri); set(POSTER_LABEL, label) }
+    fun onVenueDoc(uri: String, label: String) { set(VENUE_DOC_URI, uri); set(VENUE_DOC_LABEL, label) }
+
+    /** Deletes a draft that was never submitted (or was withdrawn); the form then closes. */
+    fun deleteDraft() {
+        val id = eventId ?: saved.get<String>(KEY_CREATED_ID) ?: run { local.update { it.copy(finished = true) }; return }
+        viewModelScope.launch {
+            val result = events.deleteDraft(id)
+            local.update { it.copy(error = result.exceptionOrNull()?.message, finished = result.isSuccess) }
+            if (result.isSuccess) messages.send("Draft deleted")
+        }
+    }
     fun onCancelReason(v: String) = local.update { it.copy(cancelReason = v, cancelError = null) }
 
     private fun clubId(): String? = auth.currentUser.value?.clubIds?.firstOrNull()
@@ -223,6 +236,7 @@ class EventFormViewModel(
         const val TITLE = "title"; const val DESCRIPTION = "description"; const val VENUE = "venue"
         const val START = "start"; const val END = "end"; const val CAPACITY = "capacity"; const val TAGS = "tags"
         const val MODE = "mode"; const val POINTS = "points"; const val JUSTIFICATION = "justification"; const val SHOW_ERRORS = "showErrors"
+        const val POSTER_URI = "posterUri"; const val POSTER_LABEL = "posterLabel"; const val VENUE_DOC_URI = "venueDocUri"; const val VENUE_DOC_LABEL = "venueDocLabel"
 
         fun formFrom(f: Map<String, String>) = EventForm(
             title = f[TITLE].orEmpty(), description = f[DESCRIPTION].orEmpty(), venue = f[VENUE].orEmpty(),
@@ -230,12 +244,15 @@ class EventFormViewModel(
             tags = f[TAGS].orEmpty().split(',').filter { it.isNotBlank() },
             attendanceMode = f[MODE]?.let(AttendanceMode::valueOf) ?: AttendanceMode.ArrivalOnly,
             pointsRequested = f[POINTS]?.toBoolean() ?: true, pointsJustification = f[JUSTIFICATION].orEmpty(),
+            posterUri = f[POSTER_URI].orEmpty(), posterLabel = f[POSTER_LABEL].orEmpty(),
+            venueDocUri = f[VENUE_DOC_URI].orEmpty(), venueDocLabel = f[VENUE_DOC_LABEL].orEmpty(),
         )
 
         fun fieldsFrom(e: Event) = mapOf(
             TITLE to e.title, DESCRIPTION to e.description, VENUE to e.venue, START to e.start.toString(), END to e.end.toString(),
             CAPACITY to e.capacity.toString(), TAGS to e.tags.joinToString(","), MODE to e.attendanceMode.name,
             POINTS to e.pointsRequested.toString(), JUSTIFICATION to e.pointsJustification.orEmpty(),
+            POSTER_URI to e.posterUri.orEmpty(), POSTER_LABEL to e.posterFile.orEmpty(), VENUE_DOC_LABEL to e.venueApprovalFile.orEmpty(),
         )
     }
 }
@@ -308,7 +325,24 @@ class CommitteeCheckInViewModel(
 
 // ---- Bookings and attendance list ---------------------------------------------------------------
 
-enum class AttendeeFilter(val label: String) { All("All"), CheckedIn("Checked in"), Missing("Not yet"), Flagged("Under review") }
+enum class AttendeeFilter(val label: String) {
+    All("All"), CheckedIn("Checked in"), Missing("Not yet"), Flagged("Flagged"),
+    // Shown once the upload window has closed and attendance is final.
+    Verified("Verified"), Incomplete("Incomplete"), NoShow("No-show");
+
+    companion object {
+        val Live = listOf(All, CheckedIn, Missing, Flagged)
+        val Final = listOf(All, Verified, Incomplete, NoShow)
+    }
+}
+
+/** A row's outcome once attendance is final, following the Part 1 rules. */
+fun AttendeeRow.outcome(requiresCheckpoint: Boolean): AttendanceOutcome = when {
+    flagged != null -> AttendanceOutcome.UNDER_REVIEW
+    arrival != StageStatus.VERIFIED -> AttendanceOutcome.NO_SHOW
+    requiresCheckpoint && checkpoint != StageStatus.VERIFIED -> AttendanceOutcome.INCOMPLETE
+    else -> AttendanceOutcome.VERIFIED
+}
 
 data class AttendeesUiState(
     val event: Event? = null,
@@ -318,7 +352,12 @@ data class AttendeesUiState(
     val waitlisted: Int = 0,
     /** Check-in has closed but offline scans may still upload, so a missing stage reads Awaiting sync. */
     val awaitingSync: Boolean = false,
-)
+    /** The upload window has closed: outcomes are final and the summary shows. */
+    val isFinal: Boolean = false,
+    val outcomes: Map<AttendanceOutcome, Int> = emptyMap(),
+) {
+    val filters: List<AttendeeFilter> get() = if (isFinal) AttendeeFilter.Final else AttendeeFilter.Live
+}
 
 class AttendeesViewModel(
     events: EventRepository,
@@ -333,22 +372,31 @@ class AttendeesViewModel(
     val state: StateFlow<AttendeesUiState> = combine(
         events.event(eventId), attendance.liveAttendees(eventId), bookings.eventBookings(eventId), filter,
     ) { event, rows, all, f ->
-        val selected = AttendeeFilter.valueOf(f)
+        val checkpoint = event?.requiresCheckpoint == true
         fun matches(row: AttendeeRow, filter: AttendeeFilter) = when (filter) {
             AttendeeFilter.All -> true
             AttendeeFilter.CheckedIn -> row.arrival == StageStatus.VERIFIED
             AttendeeFilter.Missing -> row.arrival != StageStatus.VERIFIED && row.flagged == null
             AttendeeFilter.Flagged -> row.flagged != null
+            AttendeeFilter.Verified -> row.outcome(checkpoint) == AttendanceOutcome.VERIFIED
+            AttendeeFilter.Incomplete -> row.outcome(checkpoint) == AttendanceOutcome.INCOMPLETE
+            AttendeeFilter.NoShow -> row.outcome(checkpoint) == AttendanceOutcome.NO_SHOW
         }
+        val closed = event?.state == EventState.CheckInClosed
+        // shortcut: rechecked on the next data change, not on a timer; add a ticker if the list stays open past the window.
+        val inWindow = event?.checkInClosedAt?.plus(Policy.OFFLINE_UPLOAD_WINDOW)?.isAfter(clock.now()) == true
+        val isFinal = closed && !inWindow
+        val filters = if (isFinal) AttendeeFilter.Final else AttendeeFilter.Live
+        val selected = AttendeeFilter.valueOf(f).takeIf { it in filters } ?: AttendeeFilter.All
         AttendeesUiState(
             event = event,
             rows = rows.filter { matches(it, selected) },
             filter = selected,
-            counts = AttendeeFilter.entries.associateWith { fl -> rows.count { matches(it, fl) } },
+            counts = filters.associateWith { fl -> rows.count { matches(it, fl) } },
             waitlisted = all.count { it.first.status == BookingStatus.Waitlisted },
-            // shortcut: rechecked on the next data change, not on a timer; add a ticker if the list stays open past the window.
-            awaitingSync = event?.state == EventState.CheckInClosed &&
-                event.checkInClosedAt?.plus(Policy.OFFLINE_UPLOAD_WINDOW)?.isAfter(clock.now()) == true,
+            awaitingSync = closed && inWindow,
+            isFinal = isFinal,
+            outcomes = if (isFinal) rows.groupingBy { it.outcome(checkpoint) }.eachCount() else emptyMap(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AttendeesUiState())
 

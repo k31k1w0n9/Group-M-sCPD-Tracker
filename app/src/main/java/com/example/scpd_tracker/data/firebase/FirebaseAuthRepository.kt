@@ -9,6 +9,8 @@ import com.example.scpd_tracker.data.AuthRepository
 import com.example.scpd_tracker.data.DeviceIdSource
 import com.example.scpd_tracker.data.NetworkMonitor
 import com.example.scpd_tracker.model.AccountRole
+import com.example.scpd_tracker.model.ClubMembership
+import com.example.scpd_tracker.model.CommitteeAccess
 import com.example.scpd_tracker.model.SignInResult
 import com.example.scpd_tracker.model.UserProfile
 import com.google.firebase.FirebaseNetworkException
@@ -64,6 +66,7 @@ class FirebaseAuthRepository(
     private suspend fun loadProfile(uid: String, email: String, role: AccountRole): UserProfile? {
         val doc = fb.db.collection(Collections.USERS).document(uid).get().await()
         if (!doc.exists()) return null
+        val clubIds = (doc.get("clubIds") as? List<String>).orEmpty()
         return UserProfile(
             uid = uid,
             displayName = doc.getString("displayName").orEmpty(),
@@ -71,11 +74,28 @@ class FirebaseAuthRepository(
             role = role,
             studentId = doc.getString("studentId"),
             // Shown in the app only. The rules check clubs/{clubId}/members/{uid} for every committee write.
-            clubIds = (doc.get("clubIds") as? List<String>).orEmpty(),
+            clubIds = clubIds,
             interests = (doc.get("interests") as? List<String>).orEmpty(),
             hasChosenInterests = doc.getBoolean("hasChosenInterests") ?: false,
+            memberships = clubIds.mapNotNull { membership(it, uid) },
         )
     }
+
+    /**
+     * The seat the office recorded in clubs/{clubId}/members/{uid}; the rules let a member read their own doc.
+     * A missing or unreadable doc only hides the position: access is still decided by the rules.
+     */
+    private suspend fun membership(clubId: String, uid: String): ClubMembership? = runCatching {
+        val club = fb.db.collection(Collections.CLUBS).document(clubId)
+        val member = club.collection("members").document(uid).get().await()
+        if (!member.exists()) return@runCatching null
+        ClubMembership(
+            clubId = clubId,
+            clubName = club.get().await().getString("name") ?: clubId,
+            position = member.getString("position").orEmpty(),
+            access = CommitteeAccess.from(member.getString("role")),
+        )
+    }.getOrNull()
 
     override suspend fun signIn(email: String, password: String, requestedRole: AccountRole): SignInResult {
         if (!network.isOnline.value) return SignInResult.Offline.also { Log.w(TAG, "sign-in: phone reports no connection") }

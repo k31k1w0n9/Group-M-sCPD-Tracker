@@ -23,13 +23,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.scpd_tracker.data.system.NotificationPreferences
 import com.example.scpd_tracker.ui.components.ReadableWidth
+import com.example.scpd_tracker.ui.components.SecondaryAction
 import com.example.scpd_tracker.ui.components.rememberNotificationPermission
 import com.example.scpd_tracker.ui.scpdViewModel
 import com.example.scpd_tracker.ui.student.ShellTopBar
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 
 @Composable
-internal fun NotificationsRoute(onBack: () -> Unit) {
+internal fun NotificationsRoute(onBack: () -> Unit, committee: Boolean = false) {
     val vm = scpdViewModel { c, _ -> NotificationsViewModel(c.notificationSettings) }
     val state by vm.state.collectAsStateWithLifecycle()
     // Asked only when the student taps the button below, never on opening the screen.
@@ -41,6 +42,9 @@ internal fun NotificationsRoute(onBack: () -> Unit) {
         onEventReminders = { vm.eventReminders(it) },
         onStreakReminders = { vm.streakReminders(it) },
         onQuietHours = { vm.quietHours(it) },
+        committee = committee,
+        onReviewDecisions = { vm.reviewDecisions(it) },
+        onCheckInReminders = { vm.checkInReminders(it) },
         notificationsBlocked = !permission.allowed,
         onAllowNotifications = permission.request,
     )
@@ -53,6 +57,10 @@ internal fun NotificationsScreen(
     onEventReminders: (Boolean) -> Unit,
     onStreakReminders: (Boolean) -> Unit,
     onQuietHours: (Boolean) -> Unit,
+    /** The committee side shows its own two alerts in the same layout. */
+    committee: Boolean = false,
+    onReviewDecisions: (Boolean) -> Unit = {},
+    onCheckInReminders: (Boolean) -> Unit = {},
     notificationsBlocked: Boolean = false,
     onAllowNotifications: () -> Unit = {},
 ) {
@@ -80,34 +88,47 @@ internal fun NotificationsScreen(
                         color = colors.onSurfaceVariant,
                     )
                     if (notificationsBlocked) {
-                        Surface(color = colors.secondaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+                        Surface(color = colors.secondaryContainer, shape = MaterialTheme.shapes.large) {
                             Column(Modifier.fillMaxWidth().padding(spacing.space5), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
                                 Text("Notifications are off for s-CPD", style = type.titleMedium, color = colors.onSecondaryContainer)
                                 Text(
-                                    "Your reminders below won't appear until you allow them. My Events always shows the same updates.",
+                                    if (committee) "Your alerts below won't appear until you allow them. Events always shows the latest review status."
+                                    else "Your reminders below won't appear until you allow them. My Events always shows the same updates.",
                                     style = type.bodyMedium, color = colors.onSecondaryContainer,
                                 )
-                                Button(onClick = onAllowNotifications) { Text("Allow notifications") }
+                                SecondaryAction("Allow notifications", onClick = onAllowNotifications)
                             }
                         }
                     }
-                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.extraLarge) {
+                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
                         Column(Modifier.fillMaxWidth().padding(spacing.space5)) {
-                            NotificationSwitchRow(
-                                "Event reminders", "Get a reminder before your booked events.",
-                                Icons.Rounded.NotificationsNone, settings.eventReminders, onEventReminders,
-                            )
-                            HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
-                            NotificationSwitchRow(
-                                "Streak reminders", "A weekly reminder to find an eligible event.",
-                                Icons.Rounded.Insights, settings.streakReminders, onStreakReminders,
-                            )
+                            if (committee) {
+                                NotificationSwitchRow(
+                                    "Review decisions", "When the s-CPD office approves, asks for changes to or rejects your club's event.",
+                                    Icons.Rounded.NotificationsNone, settings.reviewDecisions, onReviewDecisions,
+                                )
+                                HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
+                                NotificationSwitchRow(
+                                    "Check-in reminders", "An hour before your club's event, a reminder to open check-in.",
+                                    Icons.Rounded.AccessTime, settings.checkInReminders, onCheckInReminders,
+                                )
+                            } else {
+                                NotificationSwitchRow(
+                                    "Event reminders", "Get a reminder before your booked events.",
+                                    Icons.Rounded.NotificationsNone, settings.eventReminders, onEventReminders,
+                                )
+                                HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
+                                NotificationSwitchRow(
+                                    "Streak reminders", "A weekly reminder to find an eligible event.",
+                                    Icons.Rounded.Insights, settings.streakReminders, onStreakReminders,
+                                )
+                            }
                         }
                     }
-                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.extraLarge) {
+                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
                         Column(Modifier.fillMaxWidth().padding(spacing.space5)) {
                             NotificationSwitchRow(
-                                "Quiet hours", "Pause event and streak reminders during your downtime.",
+                                "Quiet hours", if (committee) "Hold review alerts and check-in reminders during your downtime." else "Pause event and streak reminders during your downtime.",
                                 Icons.Rounded.NightsStay, settings.quietHours, onQuietHours,
                             )
                             HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
@@ -119,7 +140,7 @@ internal fun NotificationsScreen(
                                 Icon(Icons.Rounded.AccessTime, contentDescription = null, tint = colors.primary)
                                 Column(verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
                                     Text("22:00 - 08:00", style = type.titleLarge)
-                                    Text("Every day · Malaysia time (MYT)", style = type.bodyMedium, color = colors.onSurfaceVariant)
+                                    Text("Every day, Malaysia time (MYT)", style = type.bodyMedium, color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -155,7 +176,7 @@ private fun NotificationSwitchRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = colors.secondary,
+                    checkedTrackColor = colors.primary,
                     checkedThumbColor = Color.White,
                     uncheckedTrackColor = colors.outlineVariant,
                     uncheckedThumbColor = Color.White,

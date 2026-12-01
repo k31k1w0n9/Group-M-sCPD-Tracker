@@ -73,12 +73,12 @@ val ScpdLightColors = lightColorScheme(
 data class ScpdExtendedColors(
     val textTertiary: Color = ScpdPalette.Navy700,
     val onHero: Color = ScpdPalette.White,
-    val onHeroMuted: Color = ScpdPalette.White.copy(alpha = 0.72f),
+    val onHeroMuted: Color = Color(0xFFC9D0D7), // solid; was white at 72%
     val heroBackground: Color = ScpdPalette.Navy900,
     val heroOverlay: Color = ScpdPalette.Navy900.copy(alpha = 0.85f),
     val posterOverlay: Color = ScpdPalette.Navy900.copy(alpha = 0.75f),
-    val heroFieldContainer: Color = ScpdPalette.White.copy(alpha = 0.10f),
-    val heroFieldBorder: Color = ScpdPalette.White.copy(alpha = 0.40f),
+    val heroFieldContainer: Color = Color(0xFF26394C), // solid; was white at 10% over navy
+    val heroFieldBorder: Color = Color(0xFF8793A0), // solid; was white at 40%
     val disabledContent: Color = ScpdPalette.Navy400,
 )
 
