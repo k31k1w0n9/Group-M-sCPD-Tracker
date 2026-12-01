@@ -190,7 +190,9 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
 
     /** One transaction: capacity, clash, cap and pause are checked together, so the last place goes to one student. */
     suspend fun book(uid: String, eventId: String, requestId: String, waitlist: Boolean): BookResult = mutex.withLock {
-        processedBookings[requestId]?.let { return it }
+        // Keyed per student, so one student's request id can never replay another student's answer.
+        val requestKey = "$uid|$requestId"
+        processedBookings[requestKey]?.let { return it }
         val event = events.value[eventId] ?: return BookResult.Rejected(BookingDecision.Closed)
         val decision = BookingRules.canBook(event, activeEventsOf(uid), noShowCount(uid), zonedNow())
         val alreadyWaiting = bookings.value.firstOrNull { it.userId == uid && it.eventId == eventId && it.status == BookingStatus.Waitlisted }
@@ -210,7 +212,7 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
             }
             else -> BookResult.Rejected(decision)
         }
-        processedBookings[requestId] = result
+        processedBookings[requestKey] = result
         result
     }
 
@@ -225,8 +227,12 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
         var promotedUser: String? = null
         var list = bookings.value.map { if (it.id == bookingId) it.copy(status = BookingStatus.Cancelled, waitlistPosition = null) else it }
         if (wasBooked) {
-            // The freed place goes to the first student on the waitlist, so the count stays the same.
-            val next = list.filter { it.eventId == event.id && it.status == BookingStatus.Waitlisted }.minByOrNull { it.createdAt }
+            // The freed place goes to the first waitlisted student who could book it now (no clash, cap or pause),
+            // so the count stays the same. Students who can't are skipped and keep their place in the queue.
+            val freed = event.copy(bookedCount = (event.bookedCount - 1).coerceAtLeast(0))
+            val next = list.filter { it.eventId == event.id && it.status == BookingStatus.Waitlisted }
+                .sortedBy { it.createdAt }
+                .firstOrNull { BookingRules.canBook(freed, activeEventsOf(it.userId), noShowCount(it.userId), zonedNow()) == BookingDecision.Allowed }
             if (next != null) {
                 list = list.map { if (it.id == next.id) it.copy(status = BookingStatus.Booked, waitlistPosition = null) else it }
                 promotedUser = next.userId
@@ -262,7 +268,7 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
     fun openCheckIn(eventId: String): Result<Unit> {
         val event = events.value[eventId] ?: return Result.failure(NoSuchElementException("Event not found"))
         if (event.reviewStatus != ReviewStatus.Approved || event.isCancelled) return Result.failure(IllegalStateException("Only approved events can run check-in."))
-        updateEvent(eventId) { it.copy(state = EventState.CheckInOpen) }
+        updateEvent(eventId) { it.copy(state = EventState.CheckInOpen, checkInClosedAt = null) }
         sessions.update { it + (eventId to (it[eventId]?.copy(closedAt = null) ?: Session(now()))) }
         return Result.success(Unit)
     }
@@ -280,7 +286,7 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
 
     fun endCheckIn(eventId: String): Result<Unit> {
         events.value[eventId] ?: return Result.failure(NoSuchElementException("Event not found"))
-        updateEvent(eventId) { it.copy(state = EventState.CheckInClosed, checkpointOpen = false) }
+        updateEvent(eventId) { it.copy(state = EventState.CheckInClosed, checkpointOpen = false, checkInClosedAt = now()) }
         sessions.update { s -> s[eventId]?.let { s + (eventId to it.copy(closedAt = now())) } ?: s }
         return Result.success(Unit)
     }
@@ -303,10 +309,11 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
      * captured, so it checks the code was issued during the session and the upload is inside the sync window.
      */
     suspend fun verifyClaim(uid: String, claim: AttendanceClaim, uploadedLater: Boolean): ClaimResult = mutex.withLock {
-        processedClaims[claim.requestId]?.let { return it }
+        val requestKey = "$uid|${claim.requestId}"
+        processedClaims[requestKey]?.let { return it }
         val result = check(uid, claim, uploadedLater)
         // A rate-limit answer is not stored, so the same request can be retried later in a new session.
-        if (result != ClaimResult.RateLimited) processedClaims[claim.requestId] = result
+        if (result != ClaimResult.RateLimited) processedClaims[requestKey] = result
         result
     }
 
@@ -402,9 +409,11 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
         val event = events.value[eventId] ?: return
         val net = ledger.value.filter { it.userId == uid && it.entry.eventId == eventId }.sumOf { it.entry.points }
         evidence.update { all -> all + (key(uid, eventId) to (all[key(uid, eventId)] ?: Evidence()).copy(arrival = StageStatus.REJECTED, rejectReason = reason, flagged = null)) }
-        if (net > 0) {
+        // After a hold the net is already 0, so a 0-point line still records the office's reason in the history.
+        val held = ledger.value.any { it.userId == uid && it.entry.eventId == eventId && it.entry.reason == HOLD_REASON }
+        if (net > 0 || held) {
             ledger.update {
-                it + LedgerRow(uid, PointsEntry(UUID.randomUUID().toString(), eventId, event.title, event.start.toLocalDate(), -net, reason))
+                it + LedgerRow(uid, PointsEntry(UUID.randomUUID().toString(), eventId, event.title, event.start.toLocalDate(), -net.coerceAtLeast(0), reason))
             }
         }
     }

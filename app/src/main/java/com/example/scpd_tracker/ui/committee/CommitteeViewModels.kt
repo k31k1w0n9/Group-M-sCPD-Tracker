@@ -316,12 +316,15 @@ data class AttendeesUiState(
     val filter: AttendeeFilter = AttendeeFilter.All,
     val counts: Map<AttendeeFilter, Int> = emptyMap(),
     val waitlisted: Int = 0,
+    /** Check-in has closed but offline scans may still upload, so a missing stage reads Awaiting sync. */
+    val awaitingSync: Boolean = false,
 )
 
 class AttendeesViewModel(
     events: EventRepository,
     attendance: AttendanceRepository,
     bookings: BookingRepository,
+    private val clock: AppClock,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val eventId: String = checkNotNull(saved["eventId"])
@@ -343,6 +346,9 @@ class AttendeesViewModel(
             filter = selected,
             counts = AttendeeFilter.entries.associateWith { fl -> rows.count { matches(it, fl) } },
             waitlisted = all.count { it.first.status == BookingStatus.Waitlisted },
+            // shortcut: rechecked on the next data change, not on a timer; add a ticker if the list stays open past the window.
+            awaitingSync = event?.state == EventState.CheckInClosed &&
+                event.checkInClosedAt?.plus(Policy.OFFLINE_UPLOAD_WINDOW)?.isAfter(clock.now()) == true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AttendeesUiState())
 

@@ -200,7 +200,7 @@ class CommitteeViewModelsTest {
     @Test
     fun attendees_flaggedFilterShowsReason() = runTest {
         val app = committee()
-        val vm = AttendeesViewModel(app.events, app.attendance, app.bookings, SavedStateHandle(mapOf("eventId" to FakeData.LIVE_EVENT)))
+        val vm = AttendeesViewModel(app.events, app.attendance, app.bookings, app.clock, SavedStateHandle(mapOf("eventId" to FakeData.LIVE_EVENT)))
         keepCollecting(vm.state)
         vm.onFilter(AttendeeFilter.Flagged)
         advanceUntilIdle()

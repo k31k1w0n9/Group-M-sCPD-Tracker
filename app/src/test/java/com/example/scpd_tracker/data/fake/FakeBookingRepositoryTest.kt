@@ -63,6 +63,28 @@ class FakeBookingRepositoryTest {
     }
 
     @Test
+    fun cancel_skipsWaitlistedStudentWhoNowClashes() = runTest {
+        val app = TestApp(backgroundScope)
+        val garden = app.backend.events.value.getValue("garden-volunteering")
+        // First in the queue has since booked another event at the same time; second in the queue is free.
+        val clash = garden.copy(id = "clash-x", bookedCount = 1)
+        app.backend.events.value = app.backend.events.value + (clash.id to clash)
+        val t = garden.start.toInstant().minusSeconds(86_400)
+        app.backend.bookings.value = app.backend.bookings.value + listOf(
+            com.example.scpd_tracker.model.Booking("b-clash", clash.id, "u-first", BookingStatus.Booked, t),
+            com.example.scpd_tracker.model.Booking("w-1", garden.id, "u-first", BookingStatus.Waitlisted, t, waitlistPosition = 1),
+            com.example.scpd_tracker.model.Booking("w-2", garden.id, "u-second", BookingStatus.Waitlisted, t.plusSeconds(60), waitlistPosition = 2),
+        )
+        val danielBooking = app.backend.bookings.value.first { it.userId == "u-daniel" && it.eventId == garden.id }
+        app.backend.cancelBooking("u-daniel", danielBooking.id).getOrThrow()
+        val byId = app.backend.bookings.value.associateBy { it.id }
+        assertEquals(BookingStatus.Waitlisted, byId.getValue("w-1").status)
+        assertEquals(1, byId.getValue("w-1").waitlistPosition)
+        assertEquals(BookingStatus.Booked, byId.getValue("w-2").status)
+        assertEquals(garden.bookedCount, app.backend.events.value.getValue(garden.id).bookedCount)
+    }
+
+    @Test
     fun clashingEvent_rejectedWithClash() = runTest {
         val app = TestApp(backgroundScope)
         app.signInStudent1() // already booked on Python: Next Steps, which overlaps the Android talk

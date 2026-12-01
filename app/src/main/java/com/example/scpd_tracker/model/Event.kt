@@ -1,6 +1,7 @@
 package com.example.scpd_tracker.model
 
 import androidx.annotation.DrawableRes
+import java.time.Instant
 import java.time.ZonedDateTime
 
 /** How an event poster is drawn. Every poster's text comes from the event itself, never hard-coded. */
@@ -51,6 +52,8 @@ data class Event(
     /** True while the committee has the checkpoint window open. */
     val checkpointOpen: Boolean = false,
     val submittedAt: ZonedDateTime? = null,
+    /** When the committee ended check-in; offline scans can still upload for a while after it. */
+    val checkInClosedAt: Instant? = null,
 ) {
     val placesLeft: Int get() = (capacity - bookedCount).coerceAtLeast(0)
     val isFull: Boolean get() = placesLeft == 0

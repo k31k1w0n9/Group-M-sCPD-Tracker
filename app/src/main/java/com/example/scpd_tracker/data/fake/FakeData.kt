@@ -156,7 +156,7 @@ object FakeData {
             ),
             event("debate-night", "cs-society", "Debate Night", weeksAgo(3, 1, "19:00"), 2, "DEWAN 1", 50, 40, listOf("Leadership"), "Friendly debate on tech policy."),
             event("sports-day", "sports", "Sports Day", weeksAgo(4, 5, "08:00"), 6, "Field", 100, 90, listOf("Sports"), "Relay, tug of war and more."),
-        ).map { if (!it.end.isAfter(now.atZone(zone)) && it.reviewStatus == ReviewStatus.Approved && !it.isCancelled) it.copy(state = EventState.CheckInClosed) else it }
+        ).map { if (!it.end.isAfter(now.atZone(zone)) && it.reviewStatus == ReviewStatus.Approved && !it.isCancelled) it.copy(state = EventState.CheckInClosed, checkInClosedAt = it.end.toInstant()) else it }
 
         val accounts = buildList {
             add(FakeBackend.Account(UserProfile("u-aisha", "Aisha Rahman", STUDENT_1, AccountRole.Student, "20612345", interests = listOf("Tech", "Career"), hasChosenInterests = true), PASSWORD))

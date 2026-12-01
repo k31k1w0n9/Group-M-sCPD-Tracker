@@ -107,7 +107,7 @@ fun CommitteeShell(onSignOut: () -> Unit) {
                         )
                     }
                     composable(CommitteeRoutes.ATTENDEES, arguments = listOf(navArgument("eventId") { type = NavType.StringType })) {
-                        val vm = scpdViewModel { c, s -> AttendeesViewModel(c.events, c.attendance, c.bookings, s) }
+                        val vm = scpdViewModel { c, s -> AttendeesViewModel(c.events, c.attendance, c.bookings, c.clock, s) }
                         val state by vm.state.collectAsStateWithLifecycle()
                         AttendeesScreen(state, vm::onFilter, onBack = { nav.popBackStack() })
                     }
