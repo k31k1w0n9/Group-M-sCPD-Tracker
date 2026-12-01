@@ -47,7 +47,7 @@ data class HomeUiState(
     val sectionTitle: String get() = when {
         query.isNotBlank() -> "Search results"
         browsing || filter != FOR_YOU -> "Events"
-        else -> "Recommended for you"
+        else -> "Coming up for you"
     }
 
     companion object {

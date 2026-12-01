@@ -97,7 +97,9 @@ internal fun HomeScreen(
             items(state.cards, key = { it.event.id }) { card ->
                 ReadableWidth {
                     Box(Modifier.padding(start = spacing.gutter, end = spacing.gutter, bottom = spacing.space4)) {
-                        EventCard(card) { onOpenEvent(card.event.id) }
+                        // Home's "For you" list is a date timeline; Explore and search keep the poster cards.
+                        if (state.sectionTitle == "Coming up for you") ComingUpRow(card) { onOpenEvent(card.event.id) }
+                        else EventCard(card) { onOpenEvent(card.event.id) }
                     }
                 }
             }
@@ -268,6 +270,59 @@ private fun FeaturedCard(card: EventCardUi, onOpen: () -> Unit) {
                 EventFacts(card)
                 EventTags(card.event.tags)
             }
+        }
+    }
+}
+
+/** One stop on the Home timeline: the date down the left, a ticket for the event, places as a strip of seats. */
+@Composable
+private fun ComingUpRow(card: EventCardUi, onOpen: () -> Unit) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    val event = card.event
+    val start = event.start
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.space3)) {
+        Column(
+            Modifier.width(40.dp).padding(top = spacing.space2).semantics(mergeDescendants = true) {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(start.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.labelSmall, color = ScpdTheme.colors.textTertiary)
+            Text("${start.dayOfMonth}", style = MaterialTheme.typography.headlineSmall)
+            Text(start.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase(), style = MaterialTheme.typography.labelSmall, color = ScpdTheme.colors.textTertiary)
+        }
+        Surface(onClick = onOpen, color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f).testTag("event_card")) {
+            Column {
+                Box(Modifier.padding(start = spacing.space3, end = spacing.space3, top = spacing.space3).clip(MaterialTheme.shapes.medium)) { EventPoster(event, featured = false) }
+                Column(Modifier.padding(start = spacing.space4, end = spacing.space4, top = spacing.space3, bottom = spacing.space2), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
+                    Text(event.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${event.timeLabel} · ${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Text(card.reason, style = MaterialTheme.typography.labelMedium, color = colors.onTertiaryContainer)
+                }
+                TicketPerforation(cardPadding = spacing.space4, modifier = Modifier.padding(horizontal = spacing.space4))
+                Row(
+                    Modifier.padding(start = spacing.space4, end = spacing.space4, top = spacing.space1, bottom = spacing.space3),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space3),
+                ) {
+                    PlacesStrip(event.bookedCount, event.capacity, Modifier.weight(1f))
+                    val few = !event.isFull && event.placesLeft * 10 <= event.capacity
+                    Text(
+                        if (event.isFull) "Full · waitlist" else "${event.placesLeft} of ${event.capacity} left",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (event.isFull || few) colors.error else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Ten cells for any capacity: navy = taken, pale teal = free. */
+@Composable
+private fun PlacesStrip(booked: Int, capacity: Int, modifier: Modifier = Modifier) {
+    val taken = if (capacity <= 0) 0 else Math.round(booked * 10f / capacity).coerceIn(0, 10)
+    Row(modifier.semantics { contentDescription = "$booked of $capacity places taken" }, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(10) { i ->
+            Box(Modifier.weight(1f).height(8.dp).clip(MaterialTheme.shapes.extraSmall).background(if (i < taken) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer))
         }
     }
 }
