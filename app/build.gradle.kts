@@ -48,8 +48,21 @@ android {
         firebaseFields(live)
     }
 
+    // The release keystore and its passwords live outside the repo, in ~/.gradle/gradle.properties
+    // (scpd.release.storeFile, .storePassword, .keyAlias, .keyPassword). Without them the release APK is unsigned.
+    val releaseStore = providers.gradleProperty("scpd.release.storeFile").orNull
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = prop("scpd.release.storePassword", "")
+            keyAlias = prop("scpd.release.keyAlias", "scpd")
+            keyPassword = prop("scpd.release.keyPassword", "")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             // The release APK (what the markers install) always uses the real Firebase project and never the emulators.
             buildConfigField("String", "BACKEND", "\"firebase\"")
             firebaseFields(live = true)
