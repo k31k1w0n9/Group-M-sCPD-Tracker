@@ -273,7 +273,8 @@ private fun EntryCanvas(expanded: Boolean, rolePicker: Boolean = false, committe
         if (maxWidth >= 600.dp && maxWidth > maxHeight) {
             TwoPaneEntry(expanded, committee, content)
         } else {
-            StackedEntry(expanded, rolePicker, committee, content)
+            // Short phones (the 731dp Pixel 2) drop the big headline so the primary action fits on the first screen.
+            StackedEntry(expanded && maxHeight >= 760.dp, rolePicker, committee, content)
         }
     }
 }
