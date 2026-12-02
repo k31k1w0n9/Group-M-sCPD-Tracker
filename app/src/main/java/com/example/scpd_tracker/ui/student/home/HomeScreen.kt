@@ -1,5 +1,6 @@
 package com.example.scpd_tracker.ui.student.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +34,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import com.example.scpd_tracker.R
 import com.example.scpd_tracker.model.Event
 import com.example.scpd_tracker.ui.components.*
 import com.example.scpd_tracker.ui.theme.PillShape
@@ -49,6 +53,9 @@ internal fun HomeScreen(
     onCheckIn: (String) -> Unit,
     onProgress: () -> Unit,
     onSeeAll: () -> Unit,
+    onResetFilters: () -> Unit = {},
+    onRecommended: () -> Unit = {},
+    onSavedBookings: () -> Unit = {},
 ) {
     val spacing = ScpdTheme.spacing
     val listState = rememberLazyListState()
@@ -56,11 +63,11 @@ internal fun HomeScreen(
     CampusTabScaffold(
         title = title,
         expandedTitle = if (state.browsing) title else if (state.greetingName.isBlank()) "Hello!" else "Hello, ${state.greetingName}!",
-        subtitle = if (state.browsing) "Find your next campus event." else "Discover events, clubs and skills.",
+        subtitle = if (state.browsing) "Side quests unlocked. Touch grass." else "Touch grass, earn points. Aura +3.",
         search = { HeroSearch(state.query, onQuery) },
     ) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("home_list")) {
-            if (state.isOffline) item { OfflineBanner(body = "You're offline. Showing saved events; booking needs a connection.") }
+            if (state.isOffline && !state.browsing) item { OfflineBanner(body = "You're offline. Showing saved events; booking needs a connection.") }
             item {
                 ReadableWidth {
                     Column(
@@ -69,12 +76,13 @@ internal fun HomeScreen(
                     ) {
                         if (!state.browsing) state.happeningNow?.let { HappeningNowCard(it) { onCheckIn(it.id) } }
                         if (!state.browsing) ProgressStrip(state.points, state.streakWeeks, onProgress)
+                        if (state.browsing && state.isOffline) ExploreOffline(state.cards.isEmpty(), state.savedBooking, onSavedBookings)
                         if (state.browsing) {
                             Row(
                                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(spacing.space2),
                             ) {
-                                state.filters.forEach { label -> HomeFilter(label, label == state.filter) { onFilter(label) } }
+                                state.filters.forEach { label -> HomeFilter(label, state.isSelected(label)) { onFilter(label) } }
                             }
                         }
                         if (state.showFeatured) {
@@ -92,7 +100,13 @@ internal fun HomeScreen(
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (!state.isLoading && state.cards.isEmpty() && !state.showFeatured) NoResults(state.query.isNotBlank() || state.browsing, onClearSearch)
+                        if (!state.isLoading && state.cards.isEmpty() && !state.showFeatured && !(state.browsing && state.isOffline)) {
+                            if (state.query.isNotBlank() || state.selected.isNotEmpty()) {
+                                NoResults(state.selected.isNotEmpty(), state.query.isNotBlank(), onResetFilters, onClearSearch, onRecommended)
+                            } else {
+                                NoEvents()
+                            }
+                        }
                     }
                 }
             }
@@ -154,16 +168,76 @@ private fun ProgressStrip(points: Int, streakWeeks: Int, onClick: () -> Unit) {
 
 
 @Composable
-private fun NoResults(searching: Boolean, onClear: () -> Unit) {
+private fun NoEvents() {
     val spacing = ScpdTheme.spacing
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(spacing.space6), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-            Text(if (searching) "No events match" else "No events yet", style = MaterialTheme.typography.titleLarge)
+            Text("No events yet", style = MaterialTheme.typography.titleLarge)
             Text(
-                if (searching) "Try a shorter search or another interest." else "New events appear here once the s-CPD office approves them.",
+                "New events appear here once the s-CPD office approves them.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (searching) SecondaryAction("Clear search", onClick = onClear)
+        }
+    }
+}
+
+/** Figma v3 Explore, no results: Gilbert thinking, then the two ways out and a link to the recommendations. */
+@Composable
+private fun NoResults(filtered: Boolean, searching: Boolean, onReset: () -> Unit, onClear: () -> Unit, onRecommended: () -> Unit) {
+    val spacing = ScpdTheme.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.space3), modifier = Modifier.testTag("no_results")) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+            Column(
+                Modifier.fillMaxWidth().padding(spacing.space5),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.space2),
+            ) {
+                Image(painterResource(R.drawable.gilbert_search), null, Modifier.size(96.dp))
+                Text("A little too specific?", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Text(
+                    if (filtered) "No matches. Try clearing your filters." else "No matches. Try a shorter search.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        if (filtered) PrimaryAction("Reset filters", onClick = onReset)
+        if (searching) {
+            if (filtered) SecondaryAction("Clear search", onClick = onClear) else PrimaryAction("Clear search", onClick = onClear)
+        }
+        TextButton(onClick = onRecommended, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text("Recommended events", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.width(spacing.space2))
+            Icon(Icons.Rounded.NorthEast, null, Modifier.size(16.dp))
+        }
+    }
+}
+
+/** Figma v3 Explore, offline: Gilbert with the crossed Wi-Fi, the gold note, and the next saved booking. */
+@Composable
+private fun ExploreOffline(nothingCached: Boolean, saved: Event?, onSavedBookings: () -> Unit) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("explore_offline")) {
+        Column(Modifier.fillMaxWidth().padding(spacing.space5), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+            Image(painterResource(R.drawable.gilbert_offline), null, Modifier.size(64.dp))
+            Text("Campus is still here.\nOur connection isn't.", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                if (nothingCached) "Couldn't load events. Saved bookings are safe." else "Showing saved events. Booking needs a connection.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+        }
+    }
+    StatusBanner("Saved bookings still work offline.", tone = BannerTone.Warning)
+    if (saved != null) {
+        Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
+                Text("SAVED ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(saved.title, style = MaterialTheme.typography.titleLarge)
+                Text("Date · ${saved.whenLabel}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text("Venue · ${saved.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Spacer(Modifier.height(spacing.space2))
+                SecondaryAction("Saved bookings", onClick = onSavedBookings)
+            }
         }
     }
 }

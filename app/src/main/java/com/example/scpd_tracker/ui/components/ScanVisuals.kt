@@ -80,7 +80,7 @@ fun ScanTimeline(
         !event.requiresCheckpoint -> end
         !explainer && event.state == com.example.scpd_tracker.model.EventState.CheckInClosed -> "check-in closed"
         event.checkpointOpen -> "checkpoint open until $end"
-        else -> "checkpoint ${checkpointStartLabel(event)}–$end"
+        else -> "checkpoint ${checkpointStartLabel(event)}-$end"
     }
     val summary = buildString {
         append("Event $start to $end. ")

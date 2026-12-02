@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,24 +17,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.example.scpd_tracker.BuildConfig
 import com.example.scpd_tracker.domain.Policy
-import com.example.scpd_tracker.ui.components.ActionRow
 import com.example.scpd_tracker.ui.components.ReadableWidth
 import com.example.scpd_tracker.ui.student.ShellTopBar
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 
 @Composable
-internal fun SettingsScreen(onBack: () -> Unit, onNotifications: () -> Unit) {
+internal fun SettingsScreen(onBack: () -> Unit) {
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        ShellTopBar("Settings", onBack = onBack)
+        ShellTopBar("Privacy & settings", onBack = onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                    SectionTitle("Preferences")
-                    ActionRow("Notifications", Icons.Rounded.NotificationsNone, onNotifications, supporting = "Event and streak reminders, quiet hours")
-
+                    // Notifications are opened from Profile only (docs/ui-rules.md section 5).
                     SectionTitle("Offline check-ins")
                     InfoCard(
                         "Pending sync",

@@ -46,23 +46,45 @@ private val InterestChoices = listOf(
 
 private const val ArtworkSize = 128f
 
+/**
+ * Interest picker. During onboarding it is "Make it yours"; opened from Profile ([editing]) it is the Figma v3
+ * "Interests" page: navy bar with back, the current tags, the tiles, then "Save interests".
+ */
 @Composable
 internal fun InterestsScreen(
     selected: List<String>, onChange: (List<String>) -> Unit, onBack: () -> Unit, onContinue: () -> Unit,
+    editing: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
     val spacing = ScpdTheme.spacing
     val type = MaterialTheme.typography
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        CompactHeader("Make it yours", onBack)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().background(colors.background)
+            .then(if (editing) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()),
+    ) {
+        if (editing) com.example.scpd_tracker.ui.student.ShellTopBar("Interests", onBack) else CompactHeader("Make it yours", onBack)
         ReadableWidth(Modifier.weight(1f)) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = spacing.gutter, vertical = spacing.space3),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = spacing.gutter, vertical = spacing.space4),
                 verticalArrangement = Arrangement.spacedBy(spacing.space4),
             ) {
-                // One heading and one line of guidance; the old overline and subtitle repeated the same idea.
-                Text("What sparks\nyour curiosity?", Modifier.semantics { heading() }, style = type.headlineLarge)
-                Text("Pick a few. We’ll recommend events that match.", style = type.bodyLarge)
+                if (editing) {
+                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+                        Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                            Text("Current tags", Modifier.semantics { heading() }, style = type.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                                if (selected.isEmpty()) Text("None yet", style = type.bodyMedium, color = colors.onSurfaceVariant)
+                                selected.forEach { TagChip(it, colors.secondaryContainer, colors.onSecondaryContainer) }
+                            }
+                            Text("Tap a tile to add or remove an interest.", style = type.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    // One heading and one line of guidance; the old overline and subtitle repeated the same idea.
+                    Text("What sparks\nyour curiosity?", Modifier.semantics { heading() }, style = type.headlineLarge)
+                    Text("Pick a few. We'll recommend events that match.", style = type.bodyLarge)
+                }
                 BoxWithConstraints {
                     // Three tiles per row once there is room (landscape, tablets), two on phones in portrait.
                     val columns = if (maxWidth >= 520.dp) 3 else 2
@@ -80,11 +102,8 @@ internal fun InterestsScreen(
                 }
             }
         }
-        BottomActionBar(supporting = "You can change these later in Profile.") {
-            PrimaryAction(
-                if (selected.size == 1) "Continue with 1 interest" else "Continue with ${selected.size} interests",
-                enabled = selected.isNotEmpty(), onClick = onContinue,
-            )
+        BottomActionBar(supporting = if (editing) "You can change your interests anytime." else "You can change these later in Profile.") {
+            PrimaryAction(if (editing) "Save interests" else "Continue", enabled = selected.isNotEmpty(), onClick = onContinue)
         }
     }
 }
@@ -117,8 +136,10 @@ private fun InterestTile(art: InterestArtwork, selected: Boolean, modifier: Modi
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(art.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                // The checkbox role already announces "selected"; the old "Tap to choose" line was redundant.
+                Column(Modifier.weight(1f)) {
+                    Text(art.label, style = MaterialTheme.typography.titleSmall)
+                    Text(if (selected) "Selected" else "Tap to choose", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
                 Icon(
                     if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     contentDescription = null, Modifier.size(20.dp),

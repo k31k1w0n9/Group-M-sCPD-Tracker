@@ -63,7 +63,7 @@ private val Time = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
 
 val Event.dateLabel: String get() = start.withZoneSameInstant(Policy.ZONE).format(DateLabel)
 val Event.timeLabel: String
-    get() = start.withZoneSameInstant(Policy.ZONE).format(Time) + "–" + end.withZoneSameInstant(Policy.ZONE).format(Time)
+    get() = start.withZoneSameInstant(Policy.ZONE).format(Time) + "-" + end.withZoneSameInstant(Policy.ZONE).format(Time)
 val Event.whenLabel: String get() = "$dateLabel, $timeLabel"
 
 fun LocalDate.label(): String = format(DateLabel)

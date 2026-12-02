@@ -290,7 +290,8 @@ internal fun IdentityCard(
     val avatarSize = 76.dp
     val avatarRadius = avatarSize / 2
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Surface(modifier.fillMaxWidth().padding(top = avatarRadius), color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+        // The caller's modifier (its test tag) goes on the card itself, after the room left for the avatar.
+        Surface(Modifier.fillMaxWidth().padding(top = avatarRadius).then(modifier), color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
             Column(
                 Modifier.padding(horizontal = spacing.space4).padding(top = avatarRadius + spacing.space3, bottom = spacing.space4),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,28 +313,55 @@ internal fun IdentityCard(
  * Sign-out confirmation for both sides (Figma frames 51 and 54). Scans still on the phone show as a warning
  * banner inside the sheet, not as a separate dialog.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SignOutSheet(pendingScans: Int, onConfirm: () -> Unit, onDismiss: () -> Unit, savedNote: String = "Your bookings and progress stay saved.") {
+    ActionSheet("Sign out of s-CPD?", Icons.AutoMirrored.Rounded.Logout, onDismiss) {
+        if (pendingScans > 0) {
+            StatusBanner(
+                "Check-ins not synced yet", tone = BannerTone.Warning,
+                body = "$pendingScans check-in${if (pendingScans == 1) " is" else "s are"} saved on this phone only. " +
+                    "Signing out now loses them and they earn no points. Reconnect first to upload them.",
+            )
+        } else {
+            Text(savedNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        PrimaryAction("Sign out", onClick = onConfirm)
+        SecondaryAction("Cancel", onClick = onDismiss)
+    }
+}
+
+/**
+ * The one bottom-sheet layout (docs/ui-rules.md §4): drag handle, a title row with an icon and an optional
+ * Gilbert on the right, then [content] (facts and buttons). Same padding everywhere, no spacer rows, and the
+ * sheet is only as tall as its content.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ActionSheet(
+    title: String,
+    icon: ImageVector,
+    onDismiss: () -> Unit,
+    mascot: Int? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val spacing = ScpdTheme.spacing
-    val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLowest) {
-        Column(Modifier.padding(horizontal = spacing.gutter).padding(bottom = spacing.space6), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
-                Text("Sign out of s-CPD?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        ReadableWidth {
+            Column(
+                Modifier.padding(start = spacing.gutter, end = spacing.gutter, top = spacing.space2, bottom = spacing.space6),
+                verticalArrangement = Arrangement.spacedBy(spacing.space3),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                    Icon(icon, contentDescription = null)
+                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    if (mascot != null) Image(painterResource(mascot), null, Modifier.size(48.dp))
+                }
+                content()
             }
-            if (pendingScans > 0) {
-                StatusBanner(
-                    "Check-ins not synced yet", tone = BannerTone.Warning,
-                    body = "$pendingScans check-in${if (pendingScans == 1) " is" else "s are"} saved on this phone only. " +
-                        "Signing out now loses them and they earn no points. Reconnect first to upload them.",
-                )
-            } else {
-                Text(savedNote, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-            PrimaryAction(if (pendingScans > 0) "Sign out anyway" else "Sign out", onClick = onConfirm)
-            SecondaryAction(if (pendingScans > 0) "Stay signed in" else "Cancel", onClick = onDismiss)
         }
     }
 }

@@ -65,6 +65,9 @@ const clubs = {
 const classmates = ['Aiden Tan', 'Bella Ong', 'Chen Wei', 'Divya Nair', 'Ethan Lau', 'Farah Aziz', 'Grace Lim', 'Hafiz Ismail',
   'Ivy Chong', 'Jason Wong', 'Kavya Rao', 'Liam Ng', 'Mei Ling', 'Nadia Hassan', 'Omar Rahim', 'Priya Menon', 'Qistina Zain',
   'Ryan Teo', 'Sofia Yap', 'Tariq Ali'];
+// More students who only fill places, so every planned booked count has real booking records behind it.
+const otherStudents = ['Uma Pillai', 'Victor Goh', 'Wani Salleh', 'Xavier Chua', 'Yasmin Idris', 'Zhi Hao Lee', 'Arif Hakim',
+  'Brenda Low', 'Cheryl Koh', 'Danish Amir'];
 
 const people = [
   { uid: 'u-aisha', displayName: 'Aisha Rahman', email: 'student1@scpd.example', studentId: '20612345', interests: ['Tech', 'Career'], hasChosenInterests: true },
@@ -76,6 +79,7 @@ const people = [
   { uid: 'u-arts', displayName: 'Mei Tan', email: 'committee.arts@scpd.example', studentId: '20692002', clubIds: ['arts-club'], interests: ['Arts'], hasChosenInterests: true },
   { uid: 'u-office', displayName: 's-CPD Office', email: 'office@scpd.example', studentId: null, admin: true },
   ...classmates.map((name, i) => ({ uid: `u-c${i}`, displayName: name, email: `c${i}@scpd.example`, studentId: `2060${1000 + i}` })),
+  ...otherStudents.map((name, i) => ({ uid: `u-s${i}`, displayName: name, email: `s${i}@scpd.example`, studentId: `2061${1000 + i}` })),
 ];
 
 const liveStart = Math.floor((now - 30 * MIN) / MIN) * MIN;
@@ -198,8 +202,10 @@ async function main() {
 
   // Bookings.
   b = batch();
+  const made = new Set();
   const booking = (uid, eventId, status = 'booked') => {
     const p = people.find((x) => x.uid === uid);
+    if (status === 'booked') made.add(`${eventId}_${uid}`);
     b.set(db.doc(`bookings/${eventId}_${uid}`), {
       eventId, userId: uid, clubId: eventById[eventId].clubId, status, createdAt: ts(now - 5 * DAY),
       name: p.displayName, studentId: p.studentId, requestId: `seed-${eventId}-${uid}`,
@@ -212,6 +218,18 @@ async function main() {
   booking('u-daniel', 'garden-volunteering');
   classmates.forEach((_, i) => booking(`u-c${i}`, 'leadership-workshop'));
   classmates.slice(0, 18).forEach((_, i) => booking(`u-c${i}`, 'python-next-steps'));
+  // Each booked counter must equal its booking records, or the committee's Events card and its Bookings list
+  // disagree ("28 / 40 booked" over "Nobody here yet"). Upcoming approved events are topped up from the
+  // classmates and the other students towards the planned count; then every counter is set to the records that exist.
+  const bookedFor = (id) => [...made].filter((k) => k.startsWith(`${id}_`)).length;
+  const pool = [...classmates.map((_, i) => `u-c${i}`), ...otherStudents.map((_, i) => `u-s${i}`)];
+  for (const e of events) {
+    const upcoming = e.data.end.toMillis() > now && e.data.reviewStatus === 'Approved' && !e.data.cancelReason;
+    if (upcoming) pool.forEach((uid) => {
+      if (bookedFor(e.id) < e.data.bookedCount && !made.has(`${e.id}_${uid}`)) booking(uid, e.id);
+    });
+    b.update(db.doc(`events/${e.id}`), { bookedCount: bookedFor(e.id) });
+  }
   await b.commit();
 
   // Past attendance and the points ledger (the office writes these, so the rules are bypassed here).

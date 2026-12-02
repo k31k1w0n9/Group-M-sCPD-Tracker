@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RemoveCircle
 import androidx.compose.material.icons.rounded.Schedule
@@ -44,6 +45,7 @@ import com.example.scpd_tracker.model.AttendanceRecord
 import com.example.scpd_tracker.ui.components.*
 import com.example.scpd_tracker.ui.scpdViewModel
 import com.example.scpd_tracker.ui.student.ShellTopBar
+import com.example.scpd_tracker.ui.theme.ScpdPalette
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 
 @Composable
@@ -66,19 +68,20 @@ internal fun ProgressScreen(state: ProgressUiState, onHistory: () -> Unit) {
     val spacing = ScpdTheme.spacing
     CampusTabScaffold(
         title = "Progress",
-        subtitle = "Every event, a step forward.",
+        subtitle = "They party. You huss huss huss.",
         mascot = CampusMascot.Garden,
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space4)) {
+                    // Figma v3 Progress: the weekly streak leads, then points, stamps and the ledger.
+                    StreakCard(state.streakWeeks, state.recentWeeks)
                     PointsCard(state)
                     state.pendingNote?.let { StatusBanner("Not counted yet", body = it, modifier = Modifier.testTag("pending_note")) }
                     Text("Your interest stamps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     StampGrid(state.stamps, state.interests)
                     LedgerCard(state.entries)
-                    StreakCard(state.streakWeeks, state.recentWeeks)
-                    SecondaryAction("View attendance history", onClick = onHistory)
+                    PrimaryAction("Attendance history", modifier = Modifier.testTag("attendance_history"), onClick = onHistory)
                 }
             }
         }
@@ -169,7 +172,7 @@ private fun LedgerCard(entries: List<LedgerRowUi>) {
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
     ProgressCard {
-        Text("Points history", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text("Recent points", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         if (entries.isEmpty()) Text("No verified events yet.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         entries.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = colors.outlineVariant)
@@ -188,51 +191,52 @@ private fun LedgerCard(entries: List<LedgerRowUi>) {
     }
 }
 
+/** Figma v3 weekly streak: Gilbert celebrating, the count, this week's chip, five week dots and the rule. */
 @Composable
-internal fun StreakCard(
-    streak: Int,
-    weeks: List<Boolean>,
-    onHistory: (() -> Unit)? = null,
-    mascot: @Composable () -> Unit = {
-        Image(painterResource(R.drawable.gilbert), contentDescription = null, Modifier.size(72.dp))
-    },
-) {
+internal fun StreakCard(streak: Int, weeks: List<Boolean>) {
     val spacing = ScpdTheme.spacing
     val colors = MaterialTheme.colorScheme
+    val thisWeek = weeks.lastOrNull() == true
     ProgressCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Weekly streak", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            if (onHistory != null) TextButton(onClick = onHistory) { Text("Attendance history") }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space4)) {
-            mascot()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
-                Text(when (streak) { 0 -> "No streak yet"; 1 -> "1-week streak"; else -> "$streak-week streak" }, style = MaterialTheme.typography.headlineSmall)
-                if (weeks.last()) TagChip("This week: verified", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.Check)
-                else TagChip("This week: not yet", colors.primaryContainer, colors.onSurfaceVariant, Icons.Rounded.Schedule)
+        Text("Weekly streak", Modifier.semantics { heading() }.testTag("streak_card"), style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space3)) {
+            GilbertSprite(Modifier.size(72.dp), scale = 3.9434f, x = -0.0094f, y = -2.0283f)
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                Text(
+                    when (streak) { 0 -> "No streak yet"; 1 -> "1 week streak"; else -> "$streak weeks streak" },
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                if (thisWeek) TagChip("This week: credited", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.Check)
+                else TagChip("This week: not credited", colors.tertiaryContainer, colors.onTertiaryContainer, Icons.Rounded.Schedule)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             weeks.forEachIndexed { index, verified -> WeekDot(weeks.size - 1 - index, verified) }
         }
-        Text("Weeks with no approved events, like exam weeks, don't break your streak.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Text("One eligible event per week extends your streak. Weeks with no approved events don't break it.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun WeekDot(weeksAgo: Int, verified: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val label = if (weeksAgo == 0) "This wk" else "Wk -$weeksAgo"
+    val current = weeksAgo == 0
+    val label = if (current) "This week" else "Wk -$weeksAgo"
     val spoken = when (weeksAgo) { 0 -> "This week"; 1 -> "1 week ago"; else -> "$weeksAgo weeks ago" }
+    val status = when { verified -> "verified"; current -> "still open"; else -> "no verified event" }
+    val (fill, icon) = when {
+        verified -> ScpdPalette.Teal500 to Icons.Rounded.Check
+        current -> ScpdPalette.Gold500 to Icons.Rounded.MoreHoriz
+        else -> ScpdPalette.Navy100 to Icons.Rounded.Remove
+    }
     Column(
-        Modifier.clearAndSetSemantics { contentDescription = "$spoken: ${if (verified) "verified" else "no verified event"}" },
+        Modifier.clearAndSetSemantics { contentDescription = "$spoken: $status" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ScpdTheme.spacing.space1),
     ) {
-        val dot = Modifier.size(40.dp)
-        Box(if (verified) dot.background(colors.onSecondaryContainer, CircleShape) else dot.border(1.dp, colors.outline, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(if (verified) Icons.Rounded.Check else Icons.Rounded.Remove, contentDescription = null, Modifier.size(20.dp), tint = if (verified) colors.onPrimary else colors.onSurfaceVariant)
+        Box(Modifier.size(36.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = colors.onSurface)
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (current) colors.onSurface else colors.onSurfaceVariant)
     }
 }
 

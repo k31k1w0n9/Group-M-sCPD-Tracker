@@ -89,10 +89,17 @@ private val Tabs = listOf(
     Tab(StudentRoutes.PROFILE, "Profile", Icons.Rounded.AccountCircle),
 )
 
-private fun NavHostController.openTab(route: String) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+private val TabRoutes = Tabs.map { it.route }.toSet()
+
+private fun NavHostController.openTab(route: String) {
+    // Leave any detail screen (event, check-in, history) first, so the saved tab state is the tab's root.
+    // Otherwise booking from Home, then going to My Events and back to Home reopened the booked event.
+    while (currentDestination?.route !in TabRoutes && previousBackStackEntry != null) popBackStack()
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 /**
@@ -115,7 +122,7 @@ fun StudentShell(onSignOut: () -> Unit) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tabs.firstOrNull { it.route == route } ?: when (route) {
-        StudentRoutes.NOTIFICATIONS, StudentRoutes.SETTINGS -> Tabs.first { it.route == StudentRoutes.PROFILE }
+        StudentRoutes.NOTIFICATIONS, StudentRoutes.SETTINGS, StudentRoutes.EDIT_INTERESTS -> Tabs.first { it.route == StudentRoutes.PROFILE }
         StudentRoutes.NOTIFICATION_EVENT -> Tabs.first { it.route == StudentRoutes.MY_EVENTS }
         else -> null
     }
@@ -136,12 +143,15 @@ fun StudentShell(onSignOut: () -> Unit) {
             if (wide) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.primary))
             Row(Modifier.fillMaxSize().then(if (wide) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)) {
                 if (wide && tab != null) StudentRail(tab.route) { nav.openTab(it) }
+                val showBar = !wide && tab != null && !keyboardVisible
                 Column(Modifier.weight(1f).fillMaxHeight().imePadding()) {
-                    Box(Modifier.weight(1f)) {
+                    // The tab bar already sits on the system navigation bar, so footers above it must not add that
+                    // inset again (it left an empty white strip under pinned buttons, docs/ui-rules.md §4).
+                    Box(Modifier.weight(1f).then(if (showBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
                         StudentNavHost(nav, onSignOut)
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
-                    if (!wide && tab != null && !keyboardVisible) StudentNavigationBar(tab.route) { nav.openTab(it) }
+                    if (showBar) StudentNavigationBar(tab!!.route) { nav.openTab(it) }
                 }
             }
         }
@@ -171,6 +181,9 @@ private fun StudentNavHost(nav: NavHostController, onSignOut: () -> Unit) {
                 onCheckIn = { nav.navigate(StudentRoutes.checkIn(it)) },
                 onProgress = { nav.openTab(StudentRoutes.PROGRESS) },
                 onSeeAll = {},
+                onResetFilters = vm::resetFilters,
+                onRecommended = { nav.openTab(StudentRoutes.HOME) },
+                onSavedBookings = { nav.openTab(StudentRoutes.MY_EVENTS) },
             )
         }
         composable(StudentRoutes.MY_EVENTS) {
@@ -178,7 +191,6 @@ private fun StudentNavHost(nav: NavHostController, onSignOut: () -> Unit) {
                 onBrowse = { nav.openTab(StudentRoutes.EXPLORE) },
                 onEditInterests = { nav.navigate(StudentRoutes.EDIT_INTERESTS) },
                 onCheckIn = { nav.navigate(StudentRoutes.checkIn(it)) },
-                onHistory = { nav.navigate(StudentRoutes.HISTORY) },
             )
         }
         composable(StudentRoutes.PROGRESS) { ProgressRoute(onHistory = { nav.navigate(StudentRoutes.HISTORY) }) }
@@ -189,8 +201,6 @@ private fun StudentNavHost(nav: NavHostController, onSignOut: () -> Unit) {
                 onNotifications = { nav.navigate(StudentRoutes.NOTIFICATIONS) },
                 onSignOut = onSignOut,
                 onOpenSettings = { nav.navigate(StudentRoutes.SETTINGS) },
-                onHistory = { nav.navigate(StudentRoutes.HISTORY) },
-                onCheckIn = { nav.navigate(StudentRoutes.checkIn(it)) },
             )
         }
         composable(StudentRoutes.NOTIFICATIONS) {
@@ -201,15 +211,11 @@ private fun StudentNavHost(nav: NavHostController, onSignOut: () -> Unit) {
                 onBrowse = { nav.openTab(StudentRoutes.EXPLORE) },
                 onEditInterests = { nav.navigate(StudentRoutes.EDIT_INTERESTS) },
                 onCheckIn = { nav.navigate(StudentRoutes.checkIn(it)) },
-                onHistory = { nav.navigate(StudentRoutes.HISTORY) },
                 initialEventId = nav.currentBackStackEntry?.arguments?.getString("eventId"),
             )
         }
         composable(StudentRoutes.SETTINGS) {
-            SettingsScreen(
-                onBack = { nav.popBackStack() },
-                onNotifications = { nav.navigate(StudentRoutes.NOTIFICATIONS) },
-            )
+            SettingsScreen(onBack = { nav.popBackStack() })
         }
         composable(StudentRoutes.EDIT_INTERESTS) {
             val vm = scpdViewModel { c, _ -> ProfileViewModel(c.auth, c.attendance, c.bookings, c.events) }
@@ -220,6 +226,7 @@ private fun StudentNavHost(nav: NavHostController, onSignOut: () -> Unit) {
                 onChange = { chosen = it },
                 onBack = { nav.popBackStack() },
                 onContinue = { vm.saveInterests(chosen) { nav.popBackStack() } },
+                editing = true,
             )
         }
         composable(StudentRoutes.EVENT, arguments = listOf(navArgument("eventId") { type = NavType.StringType })) {

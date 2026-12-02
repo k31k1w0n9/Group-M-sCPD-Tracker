@@ -72,24 +72,27 @@ internal fun NotificationsScreen(
         ShellTopBar("Notifications", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
+                // Figma v3 frame 48: heading and one line, then two compact cards of switch rows.
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = spacing.gutter, vertical = spacing.space6),
-                    verticalArrangement = Arrangement.spacedBy(spacing.space5),
+                    Modifier.fillMaxWidth().padding(horizontal = spacing.gutter, vertical = spacing.space5),
+                    verticalArrangement = Arrangement.spacedBy(spacing.space4),
                 ) {
-                    Text(
-                        "Reminders, on your terms",
-                        Modifier.semantics { heading() },
-                        style = type.headlineSmall,
-                        color = colors.onBackground,
-                    )
-                    Text(
-                        "Choose notifications for this device.",
-                        style = type.bodyLarge,
-                        color = colors.onSurfaceVariant,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
+                        Text(
+                            "Reminders, on your terms",
+                            Modifier.semantics { heading() },
+                            style = type.headlineSmall,
+                            color = colors.onBackground,
+                        )
+                        Text(
+                            "Choose notifications for this device.",
+                            style = type.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                     if (notificationsBlocked) {
                         Surface(color = colors.secondaryContainer, shape = MaterialTheme.shapes.large) {
-                            Column(Modifier.fillMaxWidth().padding(spacing.space5), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
+                            Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
                                 Text("Notifications are off for s-CPD", style = type.titleMedium, color = colors.onSecondaryContainer)
                                 Text(
                                     if (committee) "Your alerts below won't appear until you allow them. Events always shows the latest review status."
@@ -101,13 +104,13 @@ internal fun NotificationsScreen(
                         }
                     }
                     Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
-                        Column(Modifier.fillMaxWidth().padding(spacing.space5)) {
+                        Column(Modifier.fillMaxWidth().padding(spacing.space4)) {
                             if (committee) {
                                 NotificationSwitchRow(
                                     "Review decisions", "When the s-CPD office approves, asks for changes to or rejects your club's event.",
                                     Icons.Rounded.NotificationsNone, settings.reviewDecisions, onReviewDecisions,
                                 )
-                                HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
+                                HorizontalDivider(Modifier.padding(vertical = spacing.space3), color = colors.outlineVariant)
                                 NotificationSwitchRow(
                                     "Check-in reminders", "An hour before your club's event, a reminder to open check-in.",
                                     Icons.Rounded.AccessTime, settings.checkInReminders, onCheckInReminders,
@@ -117,7 +120,7 @@ internal fun NotificationsScreen(
                                     "Event reminders", "Get a reminder before your booked events.",
                                     Icons.Rounded.NotificationsNone, settings.eventReminders, onEventReminders,
                                 )
-                                HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
+                                HorizontalDivider(Modifier.padding(vertical = spacing.space3), color = colors.outlineVariant)
                                 NotificationSwitchRow(
                                     "Streak reminders", "A weekly reminder to find an eligible event.",
                                     Icons.Rounded.Insights, settings.streakReminders, onStreakReminders,
@@ -126,21 +129,21 @@ internal fun NotificationsScreen(
                         }
                     }
                     Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
-                        Column(Modifier.fillMaxWidth().padding(spacing.space5)) {
+                        Column(Modifier.fillMaxWidth().padding(spacing.space4)) {
                             NotificationSwitchRow(
                                 "Quiet hours", if (committee) "Hold review alerts and check-in reminders during your downtime." else "Pause event and streak reminders during your downtime.",
                                 Icons.Rounded.NightsStay, settings.quietHours, onQuietHours,
                             )
-                            HorizontalDivider(Modifier.padding(vertical = spacing.space5), color = colors.outlineVariant)
+                            HorizontalDivider(Modifier.padding(vertical = spacing.space3), color = colors.outlineVariant)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(spacing.space3),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 Icon(Icons.Rounded.AccessTime, contentDescription = null, tint = colors.primary)
-                                Column(verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
-                                    Text("22:00 - 08:00", style = type.titleLarge)
-                                    Text("Every day, Malaysia time (MYT)", style = type.bodyMedium, color = colors.onSurfaceVariant)
+                                Column {
+                                    Text("22:00-08:00", style = type.titleMedium)
+                                    Text("Every day · Malaysia time (MYT)", style = type.bodySmall, color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -163,12 +166,12 @@ private fun NotificationSwitchRow(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.space3), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                Icon(icon, contentDescription = null, tint = colors.primary)
-                Text(title, style = type.titleLarge, color = colors.onSurface)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = colors.primary)
+                Text(title, style = type.titleSmall, color = colors.onSurface)
             }
-            Text(description, style = type.bodyLarge, color = colors.onSurfaceVariant)
+            Text(description, style = type.bodySmall, color = colors.onSurfaceVariant)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
             Switch(
@@ -176,13 +179,13 @@ private fun NotificationSwitchRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = colors.primary,
+                    checkedTrackColor = colors.secondary,
                     checkedThumbColor = Color.White,
                     uncheckedTrackColor = colors.outlineVariant,
                     uncheckedThumbColor = Color.White,
                 ),
             )
-            Text(if (checked) "On" else "Off", style = type.labelLarge, color = colors.onSurface)
+            Text(if (checked) "On" else "Off", style = type.labelSmall, color = colors.onSurface)
         }
     }
 }

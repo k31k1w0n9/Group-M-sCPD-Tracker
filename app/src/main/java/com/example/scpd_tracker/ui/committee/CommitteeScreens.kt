@@ -64,6 +64,7 @@ import com.example.scpd_tracker.model.Stage
 import com.example.scpd_tracker.ui.components.*
 import com.example.scpd_tracker.ui.debug.DebugMenu
 import com.example.scpd_tracker.ui.student.ShellTopBar
+import com.example.scpd_tracker.ui.student.details.EventDetailsContent
 import com.example.scpd_tracker.ui.theme.PillShape
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 import java.time.Instant
@@ -77,7 +78,7 @@ internal fun DashboardScreen(state: DashboardUiState, onCreate: () -> Unit, onOp
     val spacing = ScpdTheme.spacing
     CampusTabScaffold(
         title = "Events",
-        subtitle = "Manage your upcoming and past events.",
+        subtitle = "Cook an event. Let it eat.",
         mascot = CampusMascot.Calendar,
         context = if (state.clubName.isNotBlank()) ({ CommitteeHeaderAccess(state.clubName) }) else null,
     ) {
@@ -85,10 +86,10 @@ internal fun DashboardScreen(state: DashboardUiState, onCreate: () -> Unit, onOp
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                    // v3 frame 408:8664: the Upcoming / Past switch sits above Create event.
+                    // Create event first, then the Upcoming / Past switch for the list under it.
                     var showPast by rememberSaveable { mutableStateOf(false) }
+                    PrimaryAction("Create event", modifier = Modifier.testTag("create_event"), onClick = onCreate)
                     SegmentedTabs(listOf("Upcoming", "Past"), if (showPast) 1 else 0, { showPast = it == 1 }, Modifier.testTag("events_tabs"))
-                    PrimaryAction("Create event", onClick = onCreate)
                     if (!showPast) {
                         state.upcoming.forEach { EventRow(it, "View bookings", onClick = { onBookings(it.id) }, onManage = { onOpen(it.id) }) }
                         state.pending.forEach { EventRow(it, "View submission") { onOpen(it.id) } }
@@ -224,7 +225,7 @@ internal fun CheckInHubScreen(state: DashboardUiState, onRun: (String) -> Unit) 
     val spacing = ScpdTheme.spacing
     CampusTabScaffold(
         title = "Check-in",
-        subtitle = "Run check-in for today's events.",
+        subtitle = "Doors open. QR locked in.",
         mascot = CampusMascot.Scan,
         context = if (state.clubName.isNotBlank()) ({ CommitteeHeaderAccess(state.clubName) }) else null,
     ) {
@@ -254,7 +255,7 @@ private fun TodayRow(event: Event, onClick: () -> Unit) {
             Text(event.title, Modifier.padding(top = spacing.space1), style = MaterialTheme.typography.titleMedium)
             WhenWhere(event)
             Text("${event.bookedCount} booked, ${if (event.requiresCheckpoint) "arrival and checkpoint scans" else "arrival scan only"}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text(if (open) "Show live QR" else "Start check-in", Modifier.padding(top = spacing.space1), style = MaterialTheme.typography.labelLarge, color = colors.onSecondaryContainer)
+            Text(if (open) "Show QR" else "Start check-in", Modifier.padding(top = spacing.space1), style = MaterialTheme.typography.labelLarge, color = colors.onSecondaryContainer)
         }
     }
 }
@@ -287,7 +288,7 @@ internal fun CommitteeAccountScreen(
     val name = user?.displayName.orEmpty()
     val seat = user?.primaryMembership
     val clubName = seat?.clubName ?: name
-    CampusTabScaffold(title = "Account", subtitle = "Club Committee") {
+    CampusTabScaffold(title = "Account", subtitle = "Great power, great admin, huge aura.") {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space4)) {
@@ -310,13 +311,8 @@ internal fun CommitteeAccountScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
                         ActionRow("Notifications", Icons.Rounded.NotificationsNone, onNotifications, supporting = "Review decisions and check-in reminders")
-                        ActionRow("Contact the s-CPD office", Icons.Rounded.MailOutline, onContactOffice, supporting = "Questions about a review or attendance record")
+                        ActionRow("Contact office", Icons.Rounded.MailOutline, onContactOffice, supporting = "Questions about a review or attendance record")
                     }
-                    StatusBanner(
-                        "University-verified access",
-                        body = "You manage events for $clubName." + if (user?.studentId != null) " Sign in as Student with the same email to book events." else "",
-                        icon = Icons.Rounded.VerifiedUser,
-                    )
                     SecondaryAction("Sign out") { confirm = true }
                     if (BuildConfig.DEBUG) ActionRow("Developer menu", Icons.Rounded.BugReport, { debug = true }, supporting = "Play the s-CPD office in the demo")
                 }
@@ -358,11 +354,17 @@ internal fun EventFormScreen(state: EventFormUiState, vm: EventFormViewModel, on
                         state.status == ReviewStatus.ChangesRequested -> StatusBanner("Changes requested", body = state.reviewComment, tone = BannerTone.Warning)
                         state.status == ReviewStatus.PendingReview -> StatusBanner("Waiting for review", body = "Withdraw it to make changes.")
                     }
+                    val saved = state.event
+                    if (!editable && saved != null) {
+                        EventDetailsContent(saved, showRules = false)
+                        if (state.isApproved) CancelEventSection(state, vm)
+                        return@Column
+                    }
                     Field("Title", form.title, errors[EventFormValidator.TITLE]?.message, editable, vm::onTitle, "event_title")
                     PosterPicker(form.posterUri, form.posterLabel, editable, vm::onPoster)
                     Field("Description", form.description, errors[EventFormValidator.DESCRIPTION]?.message, editable, vm::onDescription, "event_description", singleLine = false)
                     Field("Venue", form.venue, errors[EventFormValidator.VENUE]?.message, editable, vm::onVenue, "event_venue")
-                    AttachmentButton("Venue approval (PNG, JPG or PDF)", form.venueDocLabel, editable, arrayOf("image/png", "image/jpeg", "application/pdf"), "venue_doc", vm::onVenueDoc)
+                    AttachmentButton("Venue approval", form.venueDocLabel, editable, arrayOf("image/png", "image/jpeg", "application/pdf"), "venue_doc", vm::onVenueDoc)
                     DateTimeField("Starts", form.start, errors[EventFormValidator.START]?.message, editable, vm::onStart)
                     DateTimeField("Ends", form.end, errors[EventFormValidator.END]?.message, editable, vm::onEnd)
                     Field("Capacity", form.capacity, errors[EventFormValidator.CAPACITY]?.message, editable, vm::onCapacity, "event_capacity", number = true)
@@ -398,11 +400,11 @@ internal fun EventFormScreen(state: EventFormUiState, vm: EventFormViewModel, on
         BottomActionBar {
             when {
                 editable -> {
-                    PrimaryAction(if (state.isSaving) "Submitting…" else "Submit for review", enabled = !state.isSaving, onClick = vm::submit)
+                    PrimaryAction(if (state.isSaving) "Submitting…" else "Submit", enabled = !state.isSaving, onClick = vm::submit)
                     SecondaryAction("Save draft", onClick = vm::saveDraft)
                     if (state.status == ReviewStatus.Draft && !state.isNew) DeleteDraftAction(vm::deleteDraft)
                 }
-                state.status == ReviewStatus.PendingReview -> SecondaryAction("Withdraw submission", onClick = vm::withdraw)
+                state.status == ReviewStatus.PendingReview -> SecondaryAction("Withdraw", onClick = vm::withdraw)
                 else -> SecondaryAction("Back", onClick = onBack)
             }
         }
@@ -415,7 +417,7 @@ private fun CancelEventSection(state: EventFormUiState, vm: EventFormViewModel) 
     var open by rememberSaveable { mutableStateOf(false) }
     HorizontalDivider()
     if (!open) {
-        SecondaryAction("Cancel this event") { open = true }
+        SecondaryAction("Cancel event") { open = true }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
@@ -520,6 +522,7 @@ internal fun CommitteeCheckInScreen(
                             }
                             Text(state.code.backupCode.chunked(3).joinToString(" "), style = MaterialTheme.typography.displaySmall, modifier = Modifier.testTag("backup_code_display"))
                             Text("New code in ${state.secondsLeft} s", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            Text("Scan me. Not a Rickroll, promise.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         state.sessionOpen -> {
                             // A faded code with a pause mark, so nobody tries to scan a stale QR.
@@ -555,7 +558,7 @@ internal fun CommitteeCheckInScreen(
                                 }
                             }
                         }
-                        TextButton(onClick = onAttendees) { Text("View attendee list", style = MaterialTheme.typography.labelLarge) }
+                        TextButton(onClick = onAttendees) { Text("Attendees", style = MaterialTheme.typography.labelLarge) }
                     }
                 }
             }
@@ -567,7 +570,7 @@ internal fun CommitteeCheckInScreen(
                     SecondaryAction("End check-in", onClick = onEnd)
                 }
                 !state.sessionClosed -> PrimaryAction("Start check-in", enabled = !state.busy && !state.isOffline, onClick = onOpen)
-                else -> SecondaryAction("View attendee list", onClick = onAttendees)
+                else -> SecondaryAction("Attendees", onClick = onAttendees)
             }
         }
     }
@@ -617,14 +620,14 @@ internal fun AttendeesScreen(state: AttendeesUiState, onFilter: (AttendeeFilter)
                             StatusBanner("Final attendance", tone = BannerTone.Neutral, body = "The upload window closed at $uploadEnds. The s-CPD office can still correct records.")
                             OutcomeSummary(state)
                         }
-                        !started && event != null -> BookingsSummary(event, state.waitlisted)
+                        !started && event != null -> BookingsSummary(event, state.booked, state.waitlisted)
                     }
                     if (started) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             state.filters.forEach { f -> FilterPill("${f.label} (${state.counts[f] ?: 0})", state.filter == f) { onFilter(f) } }
                         }
                     }
-                    if (state.rows.isEmpty()) Text("Nobody here yet.", style = MaterialTheme.typography.bodyLarge)
+                    if (state.rows.isEmpty()) Text(if (started) "Nobody here yet." else "No bookings yet.", style = MaterialTheme.typography.bodyLarge)
                     val checkpoint = event?.requiresCheckpoint == true
                     state.rows.forEach { AttendeeCard(it, started, checkpoint, closed, if (state.isFinal) it.outcome(checkpoint) else null) }
                 }
@@ -653,12 +656,12 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** Bookings before the event: places taken as a seat grid, and what happens when someone cancels. */
 @Composable
-private fun BookingsSummary(event: Event, waitlisted: Int) {
+private fun BookingsSummary(event: Event, booked: Int, waitlisted: Int) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${event.bookedCount} of ${event.capacity} places booked" + if (waitlisted > 0) ", $waitlisted on the waitlist" else "", style = MaterialTheme.typography.titleSmall)
-            if (event.capacity in 1..SEAT_GRID_MAX) SeatGrid(event.bookedCount, event.capacity)
+            Text("$booked of ${event.capacity} places booked" + if (waitlisted > 0) ", $waitlisted on the waitlist" else "", style = MaterialTheme.typography.titleSmall)
+            if (event.capacity in 1..SEAT_GRID_MAX) SeatGrid(booked, event.capacity)
             Text("When someone cancels, the first student on the waitlist is booked by themselves. Check-in opens on the event day.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
@@ -762,13 +765,11 @@ private fun DeleteDraftAction(onDelete: () -> Unit) {
         modifier = Modifier.fillMaxWidth().heightIn(min = ScpdTheme.spacing.buttonHeight).testTag("delete_draft"),
     ) { Text("Delete draft", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge) }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Delete this draft?") },
-            text = { Text("The draft and its attachments are removed from your club's events. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep draft") } },
-        )
+        ActionSheet("Delete this draft?", Icons.Rounded.Edit, { confirm = false }) {
+            Text("The draft and its attachments are removed from your club's events. This can't be undone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PrimaryAction("Delete", modifier = Modifier.testTag("confirm_delete_draft")) { confirm = false; onDelete() }
+            SecondaryAction("Keep draft") { confirm = false }
+        }
     }
 }
 
@@ -795,7 +796,7 @@ private fun PosterPicker(uri: String, label: String, enabled: Boolean, onPick: (
                 }
             }
         }
-        AttachmentButton(if (uri.isBlank()) "Upload poster (PNG or JPG)" else "Replace poster (PNG or JPG)", label, enabled, arrayOf("image/png", "image/jpeg"), "poster", onPick)
+        AttachmentButton(if (uri.isBlank()) "Upload poster" else "Replace poster", label, enabled, arrayOf("image/png", "image/jpeg"), "poster", onPick)
     }
 }
 
@@ -819,7 +820,10 @@ private fun AttachmentButton(text: String, label: String, enabled: Boolean, type
             Spacer(Modifier.width(8.dp))
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
-        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            label.ifBlank { if (types.contains("application/pdf")) "PNG, JPG or PDF" else "PNG or JPG" },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -154,7 +154,7 @@ internal fun CheckInScreen(
         BottomActionBar(supporting = if (state.activeStage == null && state.outcome != AttendanceOutcome.VERIFIED) "Nothing to scan right now." else null) {
             if (state.activeStage != null) {
                 PrimaryAction(
-                    if (state.isSubmitting) "Checking…" else "Scan ${state.activeStage.label.lowercase()} QR",
+                    if (state.isSubmitting) "Checking…" else "Scan QR",
                     enabled = !state.isSubmitting && !state.awaitingIdentity, onClick = onScan,
                 )
                 if (onDebugScan != null) SecondaryAction("Debug: read the organiser's live QR", onClick = onDebugScan)
@@ -309,6 +309,7 @@ private fun ScannerOverlay(
                 )
             }
             Text("Hold steady. It scans automatically.", color = colors.onPrimary, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text("100% not a Rickroll. We checked.", color = colors.onPrimary, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             ReadableWidth {
                 OutlinedButton(
                     onClick = onCancel,

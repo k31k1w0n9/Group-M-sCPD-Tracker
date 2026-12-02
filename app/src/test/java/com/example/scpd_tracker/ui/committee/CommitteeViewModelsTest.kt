@@ -210,6 +210,19 @@ class CommitteeViewModelsTest {
     }
 
     @Test
+    fun bookings_countAndListAgreeWithTheEventsCard() = runTest {
+        // Build with AI showed "28 / 40 booked" on Events but "Nobody here yet" on Bookings.
+        val app = committee()
+        val vm = AttendeesViewModel(app.events, app.attendance, app.bookings, app.clock, SavedStateHandle(mapOf("eventId" to "build-with-ai")))
+        keepCollecting(vm.state)
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(s.event!!.bookedCount, s.rows.size)
+        assertEquals(s.rows.size, s.booked)
+        assertTrue(s.booked > 0)
+    }
+
+    @Test
     fun attendeeOutcome_followsFlagThenArrivalThenCheckpoint() {
         val ok = com.example.scpd_tracker.model.StageStatus.VERIFIED
         val none = com.example.scpd_tracker.model.StageStatus.NOT_SCANNED

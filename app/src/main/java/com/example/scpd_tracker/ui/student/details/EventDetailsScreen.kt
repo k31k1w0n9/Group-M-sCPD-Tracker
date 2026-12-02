@@ -6,6 +6,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Star
@@ -86,20 +91,7 @@ internal fun EventDetailsScreen(
             ReadableWidth {
                 Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space4)) {
                     BookingStatusBanner(state, onDismissResult)
-                    Box(Modifier.clip(MaterialTheme.shapes.large)) { EventPoster(event, featured = false) }
-                    Text(event.title, Modifier.semantics { heading() }, style = type.headlineSmall)
-                    EventTags(event.tags)
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
-                        Text(event.clubName, style = type.titleSmall)
-                        Text(event.whenLabel, style = type.bodyLarge)
-                        Text(event.venue, style = type.bodyLarge)
-                    }
-                    Text(event.description, style = type.bodyLarge)
-                    AttendanceRequirement(event)
-                    if (event.capacity in 1..SEAT_GRID_MAX) PlacesCard(event)
-                    FactRow(Icons.Rounded.Star, eventPointsMessage(event, memberClubIds))
-                    FactRow(Icons.Rounded.EventBusy, "Cancel up to 2 hours before the start, so your place can go to someone else.")
-                    FactRow(Icons.Rounded.Email, "Questions? Contact the organiser at ${event.organiserContact}")
+                    EventDetailsContent(event, memberClubIds)
                 }
             }
         }
@@ -122,6 +114,65 @@ private fun BookingStatusBanner(state: EventDetailsUiState, onDismiss: () -> Uni
     }
 }
 
+/**
+ * The one event-details layout (Figma v3 frame "Event details", docs/ui-rules.md §6): poster, title and chips,
+ * the info card, places, the scans card and the rules. Student details, Your booking and the committee's
+ * read-only event all draw it, so the same event always looks the same.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EventDetailsContent(event: Event, memberClubIds: List<String> = emptyList(), showRules: Boolean = true) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    val ownClub = event.clubId in memberClubIds
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.space4)) {
+        Box(Modifier.clip(MaterialTheme.shapes.large)) { EventPoster(event, featured = false) }
+        Text(event.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.space2), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+            EventTags(event.tags)
+            if (event.pointsRequested && !ownClub) {
+                TagChip("+${Policy.POINTS_PER_EVENT} pts", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.Star)
+            }
+        }
+        Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = spacing.space4, vertical = spacing.space2)) {
+                InfoRow(Icons.Rounded.Groups, "ORGANISER", event.clubName)
+                HorizontalDivider(color = colors.outlineVariant)
+                InfoRow(Icons.Rounded.CalendarToday, "DATE & TIME", "${event.dateLabel} · ${event.timeLabel}")
+                HorizontalDivider(color = colors.outlineVariant)
+                InfoRow(Icons.Rounded.Place, "VENUE", event.venue)
+                HorizontalDivider(color = colors.outlineVariant)
+                InfoRow(Icons.Rounded.Description, "DESCRIPTION", event.description)
+            }
+        }
+        if (event.capacity in 1..SEAT_GRID_MAX) PlacesCard(event)
+        AttendanceRequirement(event)
+        if (showRules) {
+            if (ownClub || !event.pointsRequested) FactRow(Icons.Rounded.Star, eventPointsMessage(event, memberClubIds))
+            FactRow(Icons.Rounded.EventBusy, "Cancel up to 2 hours before the start, so your place can go to someone else.")
+            FactRow(Icons.Rounded.Email, "Questions? Contact the organiser at ${event.organiserContact}")
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(icon: ImageVector, label: String, value: String) {
+    val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = spacing.space3).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(spacing.space3), verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(36.dp).background(colors.background, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
 /** Shown before booking, as Part 1 promised: students see both scans before they commit (R3). */
 @Composable
 internal fun AttendanceRequirement(event: Event) {
@@ -137,7 +188,7 @@ internal fun AttendanceRequirement(event: Event) {
                 )
             }
             Text(
-                if (event.requiresCheckpoint) "Scan the QR on arrival, then again at a short checkpoint the organiser opens near the end. Both scans are needed to verify attendance."
+                if (event.requiresCheckpoint) "Scan the QR on arrival, then again at a short checkpoint near the end. Points need both."
                 else "Scan the QR on the organiser's screen when you arrive.",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -158,7 +209,7 @@ private fun PlacesCard(event: Event) {
                 Text("Places", style = MaterialTheme.typography.titleMedium)
                 Text(
                     if (event.isFull) "Full, waitlist open" else "${event.placesLeft} of ${event.capacity} left",
-                    style = MaterialTheme.typography.titleSmall, color = colors.onSecondaryContainer,
+                    style = MaterialTheme.typography.titleSmall, color = colors.onSecondaryContainer, modifier = Modifier.testTag("places_left"),
                 )
             }
             SeatGrid(event.bookedCount, event.capacity)
@@ -197,13 +248,13 @@ private fun BookingBar(
         when {
             booking?.status == BookingStatus.Booked && event.state == EventState.CheckInOpen -> {
                 PrimaryAction("Check in", onClick = onCheckIn)
-                SecondaryAction("View in My Events", onClick = onMyEvents)
+                SecondaryAction("My Events", onClick = onMyEvents)
             }
             booking?.status == BookingStatus.Booked -> {
                 PrimaryAction("Booked", enabled = false) {}
-                SecondaryAction("View in My Events", onClick = onMyEvents)
+                SecondaryAction("My Events", onClick = onMyEvents)
             }
-            booking?.status == BookingStatus.Waitlisted -> PrimaryAction("On the waitlist, #${booking.waitlistPosition}", enabled = false) {}
+            booking?.status == BookingStatus.Waitlisted -> PrimaryAction("Waitlisted #${booking.waitlistPosition}", enabled = false) {}
             decision is BookingDecision.Full ->
                 PrimaryAction(if (state.isSubmitting) "Joining…" else "Join waitlist", enabled = !state.isSubmitting, onClick = onJoinWaitlist)
             decision == BookingDecision.Allowed ->
@@ -213,21 +264,13 @@ private fun BookingBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewBookingSheet(event: Event, submitting: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val spacing = ScpdTheme.spacing
-    ModalBottomSheet(onDismissRequest = { if (!submitting) onDismiss() }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        ReadableWidth {
-            Column(Modifier.padding(horizontal = spacing.gutter, vertical = spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                Text("Review booking", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text("${event.title}, ${event.whenLabel}", style = MaterialTheme.typography.titleSmall)
-                AttendanceRequirement(event)
-                Text("You can cancel up to 2 hours before the start.", style = MaterialTheme.typography.bodyMedium)
-                PrimaryAction(if (submitting) "Booking…" else "Confirm booking", enabled = !submitting, onClick = onConfirm)
-                SecondaryAction("Back", onClick = onDismiss)
-                Spacer(Modifier.height(spacing.space4))
-            }
-        }
+    ActionSheet("Review booking", Icons.Rounded.ConfirmationNumber, { if (!submitting) onDismiss() }, mascot = com.example.scpd_tracker.R.drawable.gilbert) {
+        Text("${event.title} · ${event.whenLabel}", style = MaterialTheme.typography.titleSmall)
+        AttendanceRequirement(event)
+        Text("You can cancel up to 2 hours before the start.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PrimaryAction(if (submitting) "Booking…" else "Confirm booking", enabled = !submitting, onClick = onConfirm)
+        SecondaryAction("Back", onClick = onDismiss)
     }
 }

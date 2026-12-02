@@ -36,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 
@@ -58,7 +60,7 @@ internal fun RolePicker(selected: AccountRole, onSelect: (AccountRole) -> Unit, 
             Text("Your university sign-in confirms which role you can use.", style = type.bodySmall)
         }
         // Form actions close the form, so the primary action is always the last item.
-        PrimaryAction("Continue to sign in", teal = true, onClick = onContinue)
+        PrimaryAction("Continue", teal = true, onClick = onContinue)
     }
 }
 
@@ -163,8 +165,8 @@ internal fun SignIn(
             SignInNotice(student = student, error = error)
         }
         if (error == SignInResult.RoleNotAllowed && !student) {
-            PrimaryAction("Continue as Student", onClick = onContinueAsStudent)
-            SecondaryAction("Return to Sign in", onClick = onReturnToSignIn)
+            PrimaryAction("Use Student", onClick = onContinueAsStudent)
+            SecondaryAction("Back", onClick = onReturnToSignIn)
         } else {
             // Disabled while the request is in flight, so a double tap can't send two sign-ins.
             PrimaryAction(if (isSubmitting) "Signing in…" else "Sign in", enabled = !isSubmitting, onClick = submit)
@@ -184,7 +186,7 @@ private fun SignInNotice(student: Boolean, error: SignInResult) {
             "This is a committee account", body = "Change your role to continue.", tone = BannerTone.Warning,
         )
         roleNotAllowed -> StatusBanner(
-            "No committee access", body = "This account can only sign in as a student.", tone = BannerTone.Warning,
+            "No committee access", body = "This account can only sign in as a student. Use Student to continue.", tone = BannerTone.Warning,
         )
         else -> StatusBanner(
             "Email or password not recognised", body = "Check your details and try again.", tone = BannerTone.Warning,
@@ -250,18 +252,24 @@ private fun AuthField(
     )
 }
 
+/** Figma v3 entry hero: "Your campus." and "Your community." on one line each, the line under it beside Gilbert. */
 @Composable
-private fun HeroCopy(modifier: Modifier = Modifier) {
+private fun HeroCopy(modifier: Modifier = Modifier, mascotRoom: androidx.compose.ui.unit.Dp = 0.dp) {
     val extra = ScpdTheme.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ScpdTheme.spacing.space3)) {
-        Text(
-            "Your campus.\nYour community.", Modifier.semantics { heading() },
-            style = MaterialTheme.typography.displaySmall, color = extra.onHero,
-        )
-        Text(
-            "Find events, clubs and people beyond the classroom.",
-            style = MaterialTheme.typography.bodyLarge, color = extra.onHero,
-        )
+    BoxWithConstraints(modifier) {
+        // "Your community." is 15 characters of bold 34sp, about 9 sp each: shrink only on very narrow screens.
+        val headline = MaterialTheme.typography.displaySmall
+        val size = minOf(headline.fontSize.value, maxWidth.value / 9.4f)
+        Column(verticalArrangement = Arrangement.spacedBy(ScpdTheme.spacing.space3)) {
+            Text(
+                "Your campus.\nYour community.", Modifier.semantics { heading() }.testTag("hero_headline"),
+                style = headline.copy(fontSize = size.sp, lineHeight = (size * 1.12f).sp), color = extra.onHero, softWrap = false,
+            )
+            Text(
+                "Find your people. Grow beyond the classroom.", Modifier.padding(end = mascotRoom),
+                style = MaterialTheme.typography.bodyLarge, color = extra.onHero,
+            )
+        }
     }
 }
 
@@ -328,14 +336,13 @@ private fun StackedEntry(expanded: Boolean, rolePicker: Boolean, committee: Bool
                 BrandIdentities()
                 if (expanded) {
                     Spacer(Modifier.height(spacing.space6))
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 178.dp).zIndex(1f),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        HeroCopy(Modifier.weight(1f).padding(top = spacing.space8, bottom = spacing.space4))
+                    // The headline gets the full width (it wrapped "community" when it shared a row with Gilbert);
+                    // Gilbert stands beside the shorter line under it.
+                    Box(Modifier.fillMaxWidth().heightIn(min = 178.dp).zIndex(1f), contentAlignment = Alignment.BottomStart) {
+                        HeroCopy(Modifier.fillMaxWidth().padding(top = spacing.space8, bottom = spacing.space4), mascotRoom = 92.dp)
                         Image(
                             painterResource(R.drawable.gilbert), null,
-                            Modifier.offset(y = if (rolePicker) 19.dp else 32.dp).size(88.dp),
+                            Modifier.align(Alignment.BottomEnd).offset(y = if (rolePicker) 19.dp else 32.dp).size(88.dp),
                         )
                     }
                     Spacer(Modifier.height(spacing.space6))
@@ -362,7 +369,7 @@ internal fun PasswordHelp(onBack: () -> Unit) {
                     "Use the university account recovery service or contact the IT Service Desk.",
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                SecondaryAction("Back to sign in", onClick = onBack)
+                SecondaryAction("Back", onClick = onBack)
             }
         }
     }

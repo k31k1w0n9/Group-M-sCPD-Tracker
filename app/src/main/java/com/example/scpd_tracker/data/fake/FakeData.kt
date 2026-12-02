@@ -68,6 +68,12 @@ object FakeData {
         "Omar Rahim", "Priya Menon", "Qistina Zain", "Ryan Teo", "Sofia Yap", "Tariq Ali",
     )
 
+    /** More students who only fill places, so every planned booked count has real booking records behind it. */
+    private val otherStudents = listOf(
+        "Uma Pillai", "Victor Goh", "Wani Salleh", "Xavier Chua", "Yasmin Idris",
+        "Zhi Hao Lee", "Arif Hakim", "Brenda Low", "Cheryl Koh", "Danish Amir",
+    )
+
     fun seed(now: Instant): FakeSeed {
         val zone = Policy.ZONE
         val today: LocalDate = now.atZone(zone).toLocalDate()
@@ -92,7 +98,7 @@ object FakeData {
             submittedAt = start.minusDays(10),
         )
 
-        val events = listOf(
+        val planned = listOf(
             event(
                 LIVE_EVENT, "cs-society", "Leadership Workshop", liveStart, 2, "DEWAN 2", 30, 22, listOf("Leadership", "Career"),
                 "Practise running a team meeting, giving feedback and leading a small project, with student leaders from five societies.",
@@ -175,6 +181,9 @@ object FakeData {
             classmates.forEachIndexed { i, name ->
                 add(FakeBackend.Account(UserProfile("u-c$i", name, "c$i@scpd.example", AccountRole.Student, "2060${1000 + i}"), "not-used"))
             }
+            otherStudents.forEachIndexed { i, name ->
+                add(FakeBackend.Account(UserProfile("u-s$i", name, "s$i@scpd.example", AccountRole.Student, "2061${1000 + i}"), "not-used"))
+            }
         }
 
         val created = now.minus(5, ChronoUnit.DAYS)
@@ -191,7 +200,18 @@ object FakeData {
             add(booking("u-daniel", "garden-volunteering"))
             classmates.indices.forEach { add(booking("u-c$it", LIVE_EVENT)) }
             classmates.indices.take(18).forEach { add(booking("u-c$it", "python-next-steps")) }
+            // Same rule as firebase/scripts/seed.mjs: top upcoming events up to their planned count from the
+            // classmates and the other students, then every booked counter equals its booking records, so the
+            // committee's Events card and Bookings list agree.
+            fun bookedFor(id: String) = count { it.eventId == id && it.status == BookingStatus.Booked }
+            val pool = classmates.indices.map { "u-c$it" } + otherStudents.indices.map { "u-s$it" }
+            planned.filter { it.end.isAfter(now.atZone(zone)) && it.reviewStatus == ReviewStatus.Approved && !it.isCancelled }.forEach { e ->
+                pool.forEach { uid ->
+                    if (bookedFor(e.id) < e.bookedCount && none { it.eventId == e.id && it.userId == uid }) add(booking(uid, e.id))
+                }
+            }
         }
+        val events = planned.map { e -> e.copy(bookedCount = bookings.count { it.eventId == e.id && it.status == BookingStatus.Booked }) }
 
         val evidence = buildMap {
             fun put(user: String, event: String, arrival: StageStatus, checkpoint: StageStatus = StageStatus.NOT_SCANNED, reason: String? = null, flag: String? = null) =

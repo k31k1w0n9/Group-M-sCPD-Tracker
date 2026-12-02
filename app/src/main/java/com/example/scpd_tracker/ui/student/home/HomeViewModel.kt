@@ -32,7 +32,8 @@ data class HomeUiState(
     val browsing: Boolean = false,
     val greetingName: String = "",
     val query: String = "",
-    val filter: String = FOR_YOU,
+    /** Interest chips chosen on Explore; empty means every interest. Several can be on at once. */
+    val selected: Set<String> = emptySet(),
     val filters: List<String> = listOf(FOR_YOU, ALL),
     /** A booked event whose check-in is open right now. */
     val happeningNow: Event? = null,
@@ -42,15 +43,18 @@ data class HomeUiState(
     val cards: List<EventCardUi> = emptyList(),
     val isLoading: Boolean = true,
     val isOffline: Boolean = false,
+    /** The next booked event, shown in Explore's offline card because saved bookings still work. */
+    val savedBooking: Event? = null,
 ) {
+    fun isSelected(label: String): Boolean = if (label == FOR_YOU || label == ALL) selected.isEmpty() else label in selected
+
     /** Home always lists recommendations; only Explore and search list every event. */
     val recommended: Boolean get() = !browsing && query.isBlank()
     val showFeatured: Boolean get() = recommended && featured != null
     val sectionTitle: String get() = when {
         query.isNotBlank() -> "Search results"
         browsing -> "Events"
-        filter == FOR_YOU -> "Coming up for you"
-        else -> "$filter for you"
+        else -> "Coming up for you"
     }
 
     companion object {
@@ -76,7 +80,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val query = saved.getStateFlow(KEY_QUERY, "")
-    private val filter = saved.getStateFlow(KEY_FILTER, if (browsing) HomeUiState.ALL else HomeUiState.FOR_YOU)
+    private val filter = saved.getStateFlow(KEY_FILTER, arrayListOf<String>())
 
     private val data = combine(events.studentEvents(), bookings.myBookings(), attendance.myAttendance(), progress.ledger(), auth.currentUser) { e, b, a, l, u ->
         Inputs(e, b, a, l, u?.displayName.orEmpty(), u?.interests.orEmpty())
@@ -90,13 +94,22 @@ class HomeViewModel(
         saved[KEY_QUERY] = value
     }
 
+    /** Toggles one interest chip; "All interests" (or "For you") clears every chip. */
     fun onFilter(value: String) {
-        saved[KEY_FILTER] = value
+        val now = filter.value
+        saved[KEY_FILTER] = when {
+            value == HomeUiState.ALL || value == HomeUiState.FOR_YOU -> arrayListOf()
+            value in now -> ArrayList(now - value)
+            else -> ArrayList(now + value)
+        }
     }
 
     fun clearSearch() {
         saved[KEY_QUERY] = ""
-        saved[KEY_FILTER] = if (browsing) HomeUiState.ALL else HomeUiState.FOR_YOU
+    }
+
+    fun resetFilters() {
+        saved[KEY_FILTER] = arrayListOf<String>()
     }
 
     private data class Inputs(
@@ -108,11 +121,12 @@ class HomeViewModel(
         val interests: List<String>,
     )
 
-    private fun build(inputs: Inputs, q: String, savedFilter: String, online: Boolean, browsing: Boolean): HomeUiState {
+    private fun build(inputs: Inputs, q: String, savedFilter: List<String>, online: Boolean, browsing: Boolean): HomeUiState {
         // Home is the For you list only. Explore filters by every interest, the student's own first.
         val interestChips = (inputs.interests + Policy.INTEREST_CATEGORIES).distinct()
         val filters = if (browsing) listOf(HomeUiState.ALL) + interestChips else listOf(HomeUiState.FOR_YOU)
-        val f = savedFilter.takeIf { it in filters } ?: filters.first()
+        // Home has no chips, so a stale selection never narrows it.
+        val chosen = if (browsing) savedFilter.filter { it in interestChips }.toSet() else emptySet()
         val now = clock.now().atZone(Policy.ZONE)
         val bookedIds = inputs.bookings.filter { it.status == BookingStatus.Booked }.map { it.eventId }.toSet()
         val myBooked = inputs.events.filter { it.id in bookedIds && !it.isCancelled }
@@ -127,17 +141,16 @@ class HomeViewModel(
                 ?: "Something new to try"
         }
 
-        val tagFilter = f.takeIf { it != HomeUiState.FOR_YOU && it != HomeUiState.ALL }
+        fun matches(e: Event) = chosen.isEmpty() || e.tags.any { it in chosen }
         val searching = q.isNotBlank()
-        val featuredEvent = upcoming.firstOrNull { it.featured && it.start.isAfter(now) && (tagFilter == null || tagFilter in it.tags) }
+        val featuredEvent = upcoming.firstOrNull { it.featured && it.start.isAfter(now) }
             .takeIf { !browsing && !searching }
         val cards = if (!browsing && !searching) {
-            // Home: the same ranked recommendations for every chip, narrowed to the chosen interest.
-            ranked.filter { it.event.id != featuredEvent?.id && (tagFilter == null || tagFilter in it.event.tags) }
+            ranked.filter { it.event.id != featuredEvent?.id }
                 .map { EventCardUi(it.event, it.reasons.first(), false) }
         } else {
             upcoming.asSequence()
-                .filter { tagFilter == null || tagFilter in it.tags }
+                .filter(::matches)
                 .filter { e -> !searching || listOf(e.title, e.clubName, e.venue, e.tags.joinToString(" ")).any { it.contains(q.trim(), ignoreCase = true) } }
                 .map { EventCardUi(it, reasonFor(it), it.id in bookedIds) }
                 .toList()
@@ -151,7 +164,7 @@ class HomeViewModel(
             browsing = browsing,
             greetingName = inputs.name.substringBefore(' '),
             query = q,
-            filter = f,
+            selected = chosen,
             filters = filters,
             happeningNow = myBooked.firstOrNull { it.state == EventState.CheckInOpen },
             points = inputs.ledger.sumOf { it.points },
@@ -160,6 +173,7 @@ class HomeViewModel(
             cards = cards,
             isLoading = false,
             isOffline = !online,
+            savedBooking = myBooked.filter { it.end.isAfter(now) }.minByOrNull { it.start },
         )
     }
 

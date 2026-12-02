@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.scpd_tracker.MainActivity
@@ -41,13 +43,13 @@ class EndToEndTest {
     fun signedOut() {
         val container = (rule.activity.application as ScpdApplication).container
         runBlocking { container.auth.signOut() }
-        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Continue to sign in")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Welcome to s-CPD")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun signIn(email: String, committee: Boolean = false) {
         // Each node is scrolled into view first: on a Pixel 2-height screen the form runs below the fold.
         rule.onNodeWithText(if (committee) "Club Committee" else "Student").performScrollTo().performClick()
-        rule.onNodeWithText("Continue to sign in").performScrollTo().performClick()
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
         rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Sign in to s-CPD")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("University email").performScrollTo().performTextInput(email)
         rule.onNodeWithContentDescription("Password").performScrollTo().performTextInput(FakeData.PASSWORD)
@@ -65,17 +67,46 @@ class EndToEndTest {
     fun studentProfile_opensLiveCheckInAndSavedNotificationPreferences() {
         signIn(FakeData.STUDENT_1)
         rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Hello, Aisha!")).fetchSemanticsNodes().isNotEmpty() }
+        // The live check-in is on Home (Happening now), not repeated on Profile.
+        rule.onNode(hasText("Check in") and hasClickAction()).performScrollTo().performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Check-in")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Back").performClick()
         // The bottom bar is hidden while the keyboard is open; on a slow device it takes a moment to close.
         rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Profile") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasText("Profile") and hasClickAction()).performClick()
-        rule.onNodeWithText("Weekly streak").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Scan arrival QR").performScrollTo().performClick()
-        rule.onNodeWithText("Check-in").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Settings").performScrollTo().performClick()
+        rule.onNodeWithText("Weekly streak").assertDoesNotExist()
+        rule.onNodeWithText("Privacy & settings").performScrollTo().performClick()
         rule.onNodeWithText("Event reminders").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("Notifications").performScrollTo().performClick()
         rule.onNodeWithText("Quiet hours").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Booking from Explore, then going to My Events and back to Explore or Home showed the booked event again. */
+    @Test
+    fun afterBooking_switchingTabsReturnsToTheTabNotTheEvent() {
+        signIn(FakeData.STUDENT_1)
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Hello, Aisha!")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Explore") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("Explore") and hasClickAction()).performClick()
+        rule.onNodeWithContentDescription("Search events, clubs or skills").performTextInput("Build with")
+        // The result card sits below the fold in the lazy list, so scroll it into view first.
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("1 results for", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("home_list").performScrollToNode(hasText("Build with AI"))
+        rule.onAllNodes(hasText("Build with AI"))[0].performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Book event")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Book event").performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Confirm booking")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Confirm booking").performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("My Events") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("My Events") and hasClickAction()).performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Explore") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("Explore") and hasClickAction()).performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("1 results for", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Event details").assertDoesNotExist()
+        rule.onNode(hasText("Home") and hasClickAction()).performClick()
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Hello, Aisha!")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Event details").assertDoesNotExist()
     }
 
     @Test
@@ -88,9 +119,9 @@ class EndToEndTest {
     @Test
     fun committeeSignsIn_seesOwnClubDashboard() {
         signIn(FakeData.COMMITTEE_TECH, committee = true)
-        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Manage your upcoming and past events.")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(STEP_MS) { rule.onAllNodes(hasText("Cook an event. Let it eat.")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("University of Nottingham").assertIsDisplayed()
-        rule.onNodeWithText("Computer Science Society", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Logged in as: Computer Science Society").assertIsDisplayed()
         rule.onNodeWithText("Create event").assertIsDisplayed()
         for (tab in listOf("Check-in", "Account")) {
             rule.onNode(hasText(tab) and hasClickAction()).performClick()

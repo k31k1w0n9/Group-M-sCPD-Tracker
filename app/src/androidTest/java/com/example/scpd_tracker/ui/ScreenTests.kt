@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -146,7 +147,7 @@ class ScreenTests {
     fun profileAvatar_straddlesTopEdgeOfIdentityCard() {
         rule.setContent {
             ScpdTheme {
-                ProfileScreen(ProfileUiState(name = "Aisha Rahman", initials = "AR"), ProgressUiState(), {}, {}, {}, {}, {}, {}, {}, {})
+                ProfileScreen(ProfileUiState(name = "Aisha Rahman", initials = "AR"), {}, {}, {}, {}, {}, {})
             }
         }
         val avatar = rule.onNodeWithTag("profile_avatar").fetchSemanticsNode().boundsInRoot
@@ -162,7 +163,7 @@ class ScreenTests {
         )
         rule.setContent { ScpdTheme { CheckInScreen(state, false, {}, {}, {}, {}, {}, {}, null) } }
         rule.onNodeWithText("Backup codes need internet. Scan the QR instead, or reconnect.").assertExists()
-        rule.onNodeWithText("Scan arrival QR").assertIsDisplayed()
+        rule.onNodeWithText("Scan QR").assertIsDisplayed()
     }
 
     @Test
@@ -206,6 +207,50 @@ class ScreenTests {
             ScpdTheme { SignIn(AccountRole.Student, "a@b.c", "x", null, true, {}, {}, {}, {}, {}, {}, {}) }
         }
         rule.onNodeWithText("Signing in…").assertIsNotEnabled()
+    }
+
+    @Test
+    fun eventDetails_followsTheV3Layout() {
+        details(EventDetailsUiState(loading = false, event = event("v3", booked = 28), decision = BookingDecision.Allowed))
+        for (label in listOf("ORGANISER", "DATE & TIME", "VENUE", "DESCRIPTION")) rule.onNodeWithText(label).assertExists()
+        rule.onNodeWithText("+3 pts").assertExists()
+        rule.onNodeWithTag("places_left").assertExists()
+        rule.onNodeWithText("Book event").assertIsDisplayed()
+    }
+
+    @Test
+    fun exploreNoResults_offersResetClearAndRecommendations() {
+        var reset = false
+        rule.setContent {
+            ScpdTheme {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(pixel2)) {
+                    HomeScreen(
+                        HomeUiState(browsing = true, query = "Astronomy photography", selected = setOf("Tech"), isLoading = false),
+                        {}, {}, {}, {}, {}, {}, {}, onResetFilters = { reset = true },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("A little too specific?").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Clear search").assertExists()
+        rule.onNodeWithText("Recommended events").assertExists()
+        rule.onNodeWithText("Reset filters").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(true, reset) }
+    }
+
+    @Test
+    fun progress_streakComesFirst_andHistoryIsAPrimaryButton() {
+        rule.setContent {
+            ScpdTheme {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(pixel2)) {
+                    com.example.scpd_tracker.ui.student.progress.ProgressScreen(ProgressUiState(), {})
+                }
+            }
+        }
+        val streak = rule.onNodeWithTag("streak_card").fetchSemanticsNode().boundsInRoot
+        val points = rule.onNodeWithTag("points_total", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(true, streak.top < points.top)
+        rule.onNodeWithTag("attendance_history").performScrollTo().assertIsDisplayed()
     }
 
     @Test

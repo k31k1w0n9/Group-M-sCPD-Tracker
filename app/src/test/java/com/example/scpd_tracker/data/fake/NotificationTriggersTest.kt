@@ -15,8 +15,11 @@ class NotificationTriggersTest {
         app.backend.bookings.value = app.backend.bookings.value +
             Booking("notify-cancel", "build-with-ai", "u-aisha", BookingStatus.Booked, TEST_NOW)
         app.signInCommittee()
+        val booked = app.backend.bookings.value.count { it.eventId == "build-with-ai" && it.status == BookingStatus.Booked }
         assertTrue(app.events.cancelEvent("build-with-ai", "Room unavailable").isSuccess)
-        val notice = app.backend.alerts.value.single()
+        // Every booked student hears about it once: the seeded ones and Aisha.
+        assertEquals(booked, app.backend.alerts.value.size)
+        val notice = app.backend.alerts.value.single { it.recipientId == "u-aisha" }
         assertEquals("u-aisha", notice.recipientId)
         assertEquals(AlertKind.Cancelled, notice.kind)
         assertEquals("Room unavailable", notice.detail)

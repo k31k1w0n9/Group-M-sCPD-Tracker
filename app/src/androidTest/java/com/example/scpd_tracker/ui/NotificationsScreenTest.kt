@@ -26,7 +26,7 @@ class NotificationsScreenTest {
         rule.onNodeWithText("Event reminders").assertIsDisplayed()
         rule.onNodeWithText("Streak reminders").assertExists()
         rule.onNodeWithText("Quiet hours").assertExists()
-        rule.onNodeWithText("22:00 - 08:00").assertExists()
+        rule.onNodeWithText("22:00-08:00").assertExists()
     }
 
     @Test

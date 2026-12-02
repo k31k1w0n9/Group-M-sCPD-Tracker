@@ -101,6 +101,8 @@ data class EventFormUiState(
     val finished: Boolean = false,
     val cancelReason: String = "",
     val cancelError: String? = null,
+    /** The saved event, so a read-only event draws the shared Event details layout. */
+    val event: Event? = null,
 )
 
 /**
@@ -128,6 +130,7 @@ class EventFormViewModel(
             reviewComment = event?.reviewComment,
             isLocked = event?.isLocked == true,
             isApproved = event?.reviewStatus == ReviewStatus.Approved && !event.isCancelled,
+            event = event,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EventFormUiState(isNew = eventId == null))
 
@@ -350,6 +353,8 @@ data class AttendeesUiState(
     val filter: AttendeeFilter = AttendeeFilter.All,
     val counts: Map<AttendeeFilter, Int> = emptyMap(),
     val waitlisted: Int = 0,
+    /** Booked students in the list (every filter), so the summary counts exactly the people it lists. */
+    val booked: Int = 0,
     /** Check-in has closed but offline scans may still upload, so a missing stage reads Awaiting sync. */
     val awaitingSync: Boolean = false,
     /** The upload window has closed: outcomes are final and the summary shows. */
@@ -394,6 +399,7 @@ class AttendeesViewModel(
             filter = selected,
             counts = filters.associateWith { fl -> rows.count { matches(it, fl) } },
             waitlisted = all.count { it.first.status == BookingStatus.Waitlisted },
+            booked = rows.size,
             awaitingSync = closed && inWindow,
             isFinal = isFinal,
             outcomes = if (isFinal) rows.groupingBy { it.outcome(checkpoint) }.eachCount() else emptyMap(),

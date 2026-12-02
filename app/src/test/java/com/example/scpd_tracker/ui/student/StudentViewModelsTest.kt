@@ -93,12 +93,43 @@ class StudentViewModelsTest {
         // Home has no interest chips: a stale filter falls back to For you.
         assertEquals(listOf("For you"), home.state.value.filters)
         home.onFilter("Sports"); advanceUntilIdle()
-        assertEquals("For you", home.state.value.filter)
+        assertTrue(home.state.value.selected.isEmpty())
         assertTrue(home.state.value.recommended)
         val explore = app.home(browsing = true)
         keepCollecting(explore.state); advanceUntilIdle()
         assertEquals("All interests", explore.state.value.filters.first())
         assertEquals(com.example.scpd_tracker.domain.Policy.INTEREST_CATEGORIES.toSet(), explore.state.value.filters.drop(1).toSet())
+    }
+
+    @Test
+    fun exploreChips_selectSeveralAtOnce_andAllClearsThem() = runTest {
+        val explore = signedIn().home(browsing = true)
+        keepCollecting(explore.state); advanceUntilIdle()
+        explore.onFilter("Sports"); explore.onFilter("Arts"); advanceUntilIdle()
+        val s = explore.state.value
+        assertEquals(setOf("Sports", "Arts"), s.selected)
+        assertTrue(s.isSelected("Sports") && s.isSelected("Arts") && !s.isSelected("All interests"))
+        assertTrue(s.cards.isNotEmpty() && s.cards.all { c -> c.event.tags.any { it == "Sports" || it == "Arts" } })
+        // Both interests show: at least one event of each is listed.
+        assertTrue(s.cards.any { "Sports" in it.event.tags } && s.cards.any { "Arts" in it.event.tags })
+        explore.onFilter("Sports"); advanceUntilIdle()
+        assertEquals(setOf("Arts"), explore.state.value.selected)
+        explore.onFilter("All interests"); advanceUntilIdle()
+        assertTrue(explore.state.value.selected.isEmpty() && explore.state.value.isSelected("All interests"))
+    }
+
+    @Test
+    fun exploreResetFilters_keepsTheSearch_clearSearch_keepsTheFilters() = runTest {
+        val explore = signedIn().home(browsing = true)
+        keepCollecting(explore.state); advanceUntilIdle()
+        explore.onFilter("Arts"); explore.onQuery("zzzz"); advanceUntilIdle()
+        assertTrue(explore.state.value.cards.isEmpty())
+        explore.resetFilters(); advanceUntilIdle()
+        assertEquals("zzzz", explore.state.value.query)
+        assertTrue(explore.state.value.selected.isEmpty())
+        explore.onFilter("Arts"); explore.clearSearch(); advanceUntilIdle()
+        assertEquals(setOf("Arts"), explore.state.value.selected)
+        assertEquals("", explore.state.value.query)
     }
 
     @Test

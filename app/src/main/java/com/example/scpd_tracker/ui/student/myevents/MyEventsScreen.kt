@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material3.*
@@ -38,7 +40,7 @@ import com.example.scpd_tracker.model.Stage
 import com.example.scpd_tracker.ui.components.*
 import com.example.scpd_tracker.ui.scpdViewModel
 import com.example.scpd_tracker.ui.student.ShellTopBar
-import com.example.scpd_tracker.ui.student.details.AttendanceRequirement
+import com.example.scpd_tracker.ui.student.details.EventDetailsContent
 import com.example.scpd_tracker.ui.theme.ScpdTheme
 
 @Composable
@@ -46,7 +48,6 @@ internal fun MyEventsRoute(
     onBrowse: () -> Unit,
     onEditInterests: () -> Unit,
     onCheckIn: (String) -> Unit,
-    onHistory: () -> Unit,
     initialEventId: String? = null,
 ) {
     val vm = scpdViewModel { c, s -> MyEventsViewModel(c.events, c.bookings, c.attendance, c.network, c.clock, s) }
@@ -70,7 +71,7 @@ internal fun MyEventsRoute(
     ShowMessages(vm.messages.messages)
     BackHandler(state.page != MyEventsPage.List) { vm.backToList() }
     when (state.page) {
-        MyEventsPage.List -> MyEventsList(state, vm::selectTab, vm::openBooking, onBrowse, onEditInterests, onCheckIn, onHistory, vm::onQuery)
+        MyEventsPage.List -> MyEventsList(state, vm::selectTab, vm::openBooking, onBrowse, onEditInterests, onCheckIn, vm::onQuery)
         MyEventsPage.Details -> BookingDetails(state, vm::backToList, vm::askCancel, vm::dismissCancel, vm::confirmCancel, onCheckIn)
         MyEventsPage.Cancelled -> BookingCancelled(state, vm::backToList, onBrowse)
     }
@@ -84,14 +85,13 @@ internal fun MyEventsList(
     onBrowse: () -> Unit,
     onEditInterests: () -> Unit,
     onCheckIn: (String) -> Unit,
-    onHistory: () -> Unit,
     onQuery: (String) -> Unit = {},
 ) {
     val spacing = ScpdTheme.spacing
     val searching = state.query.isNotBlank()
     CampusTabScaffold(
         title = "My Events",
-        subtitle = "Good things on your calendar.",
+        subtitle = "Locked in. Your calendar ate.",
         mascot = CampusMascot.Calendar,
         search = { com.example.scpd_tracker.ui.student.home.HeroSearch(state.query, onQuery, placeholder = "Search your bookings") },
     ) {
@@ -117,7 +117,6 @@ internal fun MyEventsList(
                                 else EmptyNote("No previous bookings yet", "Your completed and cancelled events will appear here.")
                             }
                             else state.past.forEach { PastCard(it) }
-                            SecondaryAction("View attendance history", onClick = onHistory)
                         }
                     }
                 }
@@ -138,17 +137,28 @@ private fun MyEventsTabs(selected: MyEventsTab, waitlistCount: Int, onTab: (MyEv
 @Composable
 private fun EmptyBookings(onBrowse: () -> Unit, onEditInterests: () -> Unit) {
     val spacing = ScpdTheme.spacing
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
         Column(
             Modifier.fillMaxWidth().padding(spacing.space5),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(spacing.space3),
         ) {
-            Image(painterResource(R.drawable.gilbert), null, Modifier.size(112.dp), contentScale = ContentScale.Fit)
+            Image(painterResource(R.drawable.gilbert_cancelled), null, Modifier.size(104.dp), contentScale = ContentScale.Fit)
             Text("Your next chapter\nis wide open.", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text("No upcoming bookings. Explore campus events to find your next one.", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            Text("No bookings yet. Find your next event.", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
             PrimaryAction("Browse events", onClick = onBrowse)
-            TextButton(onClick = onEditInterests) { Text("Manage interests", style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space1)) {
+            Text("Picked around you", style = MaterialTheme.typography.titleMedium)
+            Text("Explore other interests whenever you feel like it.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            TextButton(onClick = onEditInterests, contentPadding = PaddingValues(0.dp)) {
+                Text("Manage interests", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.width(spacing.space2))
+                Icon(Icons.Rounded.NorthEast, null, Modifier.size(16.dp))
+            }
         }
     }
 }
@@ -230,7 +240,6 @@ private fun PastCard(card: PastCardUi) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookingDetails(
     state: MyEventsUiState,
@@ -242,8 +251,9 @@ internal fun BookingDetails(
 ) {
     val card = state.selected ?: return
     val spacing = ScpdTheme.spacing
+    val colors = MaterialTheme.colorScheme
     val waitlisted = card.booking.status == BookingStatus.Waitlisted
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         ShellTopBar(if (waitlisted) "Your waitlist place" else "Your booking", onBack)
         if (state.isOffline) OfflineBanner(body = "You're offline. Cancelling needs a connection.")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -254,48 +264,46 @@ internal fun BookingDetails(
                         if (waitlisted) "You're #${card.booking.waitlistPosition} on the waitlist" else "Your place is booked",
                         Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
                     )
-                    Box(Modifier.clip(MaterialTheme.shapes.large)) { EventPoster(card.event, featured = true) }
-                    Text(card.event.title, style = MaterialTheme.typography.titleLarge)
-                    Text(card.event.clubName, style = MaterialTheme.typography.titleSmall)
-                    Text("${card.event.whenLabel}\n${card.event.venue}", style = MaterialTheme.typography.bodyLarge)
-                    EventTags(card.event.tags)
-                    if (!waitlisted) AttendanceRequirement(card.event)
+                    if (!waitlisted) TagChip("Confirmed", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
+                    // Same layout as Event details (docs/ui-rules.md section 6), without the rules shown before booking.
+                    EventDetailsContent(card.event, showRules = false)
                     if (!card.canCancel && !waitlisted) {
-                        Text("Cancellations closed 2 hours before the start. If you can't come, tell the organiser.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Cancellations closed 2 hours before the start. If you can't come, tell the organiser.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }
             }
         }
-        BottomActionBar {
-            if (card.checkInOpen) PrimaryAction("Check in") { onCheckIn(card.event.id) }
-            if (card.canCancel || waitlisted) {
-                SecondaryAction(
-                    when {
-                        state.cancelling -> "Cancelling…"
-                        waitlisted -> "Leave waitlist"
-                        else -> "Cancel booking"
-                    },
-                    onClick = { if (!state.cancelling) onAskCancel() },
-                )
-            }
-        }
-    }
-    if (state.confirmCancel) {
-        ModalBottomSheet(onDismissRequest = onDismissCancel, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-            ReadableWidth {
-                Column(Modifier.padding(horizontal = spacing.gutter, vertical = spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space3)) {
-                    Text(if (waitlisted) "Leave the waitlist?" else "Cancel your place?", style = MaterialTheme.typography.headlineSmall)
-                    Text("${card.event.title}, ${card.event.dateLabel}", style = MaterialTheme.typography.titleSmall)
-                    Text(if (waitlisted) "You lose your place in the queue." else "Your place goes to the next student on the waitlist.", style = MaterialTheme.typography.bodyLarge)
-                    PrimaryAction(if (waitlisted) "Leave waitlist" else "Cancel booking", onClick = onConfirmCancel)
-                    SecondaryAction("Keep it", onClick = onDismissCancel)
-                    Spacer(Modifier.height(spacing.space4))
+        if (card.checkInOpen || card.canCancel || waitlisted) {
+            BottomActionBar {
+                if (card.checkInOpen) PrimaryAction("Check in") { onCheckIn(card.event.id) }
+                if (card.canCancel || waitlisted) {
+                    SecondaryAction(
+                        when {
+                            state.cancelling -> "Cancelling…"
+                            waitlisted -> "Leave waitlist"
+                            else -> "Cancel booking"
+                        },
+                        onClick = { if (!state.cancelling) onAskCancel() },
+                    )
                 }
             }
         }
     }
+    if (state.confirmCancel) {
+        // Figma v3 frame 46: ticket icon, question, Gilbert, the event, what happens, then the two choices.
+        ActionSheet(if (waitlisted) "Leave the waitlist?" else "Cancel your place?", Icons.Rounded.ConfirmationNumber, onDismissCancel, mascot = R.drawable.gilbert_cancelled) {
+            Text("${card.event.title} · ${card.event.dateLabel}", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (waitlisted) "You lose your place in the queue." else "Your place goes to another student.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+            PrimaryAction(if (waitlisted) "Leave waitlist" else "Cancel booking", onClick = onConfirmCancel)
+            SecondaryAction(if (waitlisted) "Stay listed" else "Keep booking", onClick = onDismissCancel)
+        }
+    }
 }
 
+/** Figma v3 frame 47: confirmation card, the cancelled ticket, then the way back. */
 @Composable
 private fun BookingCancelled(state: MyEventsUiState, onBack: () -> Unit, onBrowse: () -> Unit) {
     val spacing = ScpdTheme.spacing
@@ -304,18 +312,36 @@ private fun BookingCancelled(state: MyEventsUiState, onBack: () -> Unit, onBrows
         ShellTopBar("Booking cancelled", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ReadableWidth {
-                Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space4), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painterResource(R.drawable.gilbert), null, Modifier.size(112.dp))
-                    TagChip("Booking cancelled", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
-                    Text("Your place has been released", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    state.cancelledEvent?.let { Text("${it.title}, ${it.dateLabel}", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
-                    Text("Cancelled bookings earn no points or streak credit.", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Column(Modifier.padding(spacing.gutter), verticalArrangement = Arrangement.spacedBy(spacing.space4)) {
+                    Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(spacing.space5),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.space3),
+                        ) {
+                            Image(painterResource(R.drawable.gilbert_cancelled), null, Modifier.size(96.dp))
+                            TagChip("Booking cancelled", colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
+                            Text("Your place has been released", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                        }
+                    }
+                    state.cancelledEvent?.let { event ->
+                        Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("cancelled_ticket")) {
+                            Column(Modifier.fillMaxWidth().padding(spacing.space4), verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(event.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    TagChip("Cancelled", colors.primaryContainer, colors.onSurface, Icons.Rounded.EventBusy)
+                                }
+                                Text(event.clubName, style = MaterialTheme.typography.titleSmall)
+                                Text("${event.dateLabel} · ${event.timeLabel}\n${event.venue}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                TicketPerforation(cardPadding = spacing.space4)
+                                Text("Cancelled bookings earn no points or streak credit.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    PrimaryAction("My Events", onClick = onBack)
+                    SecondaryAction("Browse events", onClick = onBrowse)
                 }
             }
-        }
-        BottomActionBar {
-            PrimaryAction("Back to My Events", onClick = onBack)
-            SecondaryAction("Browse other events", onClick = onBrowse)
         }
     }
 }

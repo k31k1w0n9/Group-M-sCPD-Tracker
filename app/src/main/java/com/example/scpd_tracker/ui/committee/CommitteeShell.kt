@@ -69,7 +69,8 @@ fun CommitteeShell(onSignOut: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-            Box(Modifier.weight(1f)) {
+            // Footers above the tab bar must not add the system navigation inset again (docs/ui-rules.md section 4).
+            Box(Modifier.weight(1f).then(if (tab != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
                 NavHost(nav, startDestination = CommitteeRoutes.DASHBOARD) {
                     composable(CommitteeRoutes.DASHBOARD) {
                         val vm = scpdViewModel { c, _ -> DashboardViewModel(c.events, c.auth, c.network, c.clock) }
