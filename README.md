@@ -27,6 +27,7 @@ The documentation is split into short pages so each one can be read on its own. 
 | **7** | [User stories v2](docs/part2/7-user-stories-v2.md) | Re-ranked stories, new stories and abuse stories, each linked to its test |
 | **8** | [Threat model](docs/part2/8-threat-model.md) | Twelve ways to cheat, the defence for each, its test and what remains weak |
 | **9** | [SQA review response](docs/part2/9-sqa-review-response.md) | Each finding from SQA Group 13's requirements review and how we fixed it |
+| **10** | [Backend on the free Firebase plan](docs/part2/10-free-tier-backend.md) | Where each server check lives without Cloud Functions, deployment, and testing evidence |
 
 
 ## 2. Requirements analysis
@@ -49,9 +50,9 @@ The Kotlin app uses MVVM with repositories, Room for offline data and Firebase f
 The Part 1 wireframes show the main journeys and example states. The Part 2 frontend uses Refined v3 for navigation and Refined v2 for the expandable campus headers on the Student and Club Committee tabs. The Part 2 changes and SQA response explain the app's behaviour. [Student proposal wireframes](docs/5-1-student-wireframes.md) · [Committee proposal wireframes](docs/5-2-committee-wireframes.md) · [Refined v2](https://www.figma.com/design/Um4ZLQMFP2mEoEEnYOL8oM/Mobile-Device-Programming?node-id=325-2998) · [Refined v3](https://www.figma.com/design/Um4ZLQMFP2mEoEEnYOL8oM/Mobile-Device-Programming?node-id=368-2)
 
 
-## 6–9. Part 2 changes
+## 6–10. Part 2 changes
 
-The front end is complete for both roles. It runs on an in-memory backend that plays the server's part, so every journey can be tried today. The Firebase implementation replaces it behind the same repository interfaces. [Changes since Part 1](docs/part2/6-changes-since-part1.md) · [User stories v2](docs/part2/7-user-stories-v2.md) · [Threat model](docs/part2/8-threat-model.md) · [SQA review response](docs/part2/9-sqa-review-response.md).
+The app is complete for both roles and runs on Firebase (project `scpd-tracker`). Firestore security rules do the server-side checks, because the free Spark plan has no Cloud Functions. Debug builds and all automated tests still use an in-memory backend behind the same repository interfaces. [Changes since Part 1](docs/part2/6-changes-since-part1.md) · [User stories v2](docs/part2/7-user-stories-v2.md) · [Threat model](docs/part2/8-threat-model.md) · [SQA review response](docs/part2/9-sqa-review-response.md) · [Backend on the free Firebase plan](docs/part2/10-free-tier-backend.md).
 
 
 ## Build and run

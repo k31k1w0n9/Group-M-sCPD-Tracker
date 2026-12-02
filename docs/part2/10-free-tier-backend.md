@@ -2,7 +2,7 @@
 
 ## 10. Backend on the free Firebase plan
 
-We have no budget, so the backend runs on Firebase's free **Spark** plan. Spark gives us Authentication, Cloud Firestore, security rules and Hosting. It does **not** give us Cloud Functions or new Cloud Storage buckets, because both need the paid Blaze plan and a card.
+The project had no budget, so the backend runs on Firebase's no-cost **Spark** plan. Spark includes Authentication, Cloud Firestore, security rules and Hosting. It does **not** include Cloud Functions or new Cloud Storage buckets, which need the paid Blaze plan.
 
 Part 1 put the server-side checks in Cloud Functions. This section shows where each check lives now. The main idea: **Firestore security rules run on Google's servers, not on the phone**, so the phone can't skip them. Rules can:
 
@@ -50,6 +50,27 @@ Part 1 put the server-side checks in Cloud Functions. This section shows where e
 | `codeAttempts/{eventId_uid}`, `deviceUse/{eventId_deviceId}` | The student, checked by the rules |
 | `ledger/{entryId}` | The student (award only). The office (reversals). |
 
-### Running it
+### Deployment and builds
 
-Everything runs on the free **Firebase Local Emulator Suite** first, with the project ID `demo-scpd` (a `demo-` ID needs no real project). See `firebase/README.md`.
+The live backend is the Firebase project `scpd-tracker`, with Firestore in `asia-southeast1` (Singapore), the closest region to Malaysia. Delete protection is on. The rules and indexes in `firebase/` are deployed with `npx firebase deploy --only firestore`, and `firebase/scripts/seed.mjs` loads the demo accounts and events.
+
+| Build | Backend | Used for |
+|---|---|---|
+| `installDebug` (default) | In-memory fake backend | Unit and UI tests, so tests never touch real data |
+| `installDebug -Pscpd.backend=firebase` | Firebase Local Emulator Suite (`demo-scpd`) | Rules tests and development |
+| `installDebug -Pscpd.firebase.target=live` | `scpd-tracker` | Manual testing against the real backend |
+| `assembleRelease` | Always `scpd-tracker`, never the emulators | The signed APK for SQA and the markers |
+
+The project IDs and the release keystore are read from each developer's `~/.gradle/gradle.properties`, so neither is in the repository. Release builds allow HTTPS only; plain HTTP to the emulators is allowed in debug builds only.
+
+### Testing evidence
+
+Results on 3 Dec 2026, on the branch `feature/frontend-integration`:
+
+| Check | How | Result |
+|---|---|---|
+| Security rules | 47 tests in `firebase/test/rules.test.mjs`, run on the Firestore emulator. They cover overbooking, waitlist order, altered and expired QR codes, the backup-code limit, a second account on one phone, points awarded twice, cross-club access and the scanner role. | 47 / 47 pass |
+| Unit tests | `./gradlew testDebugUnitTest`: domain rules, ViewModels, the fake backend, QR signing (`SessionCodesTest`) and the Room scan queue with WorkManager (`ScanQueueDaoTest`, `ScanSyncWorkerTest`) | 186 / 186 pass |
+| End to end on the real backend | `FirebaseBackendSmokeTest` on a Pixel 2 emulator (1080 × 1920, 420 dpi, API 31) against `scpd-tracker`: committee codes, booking and cancelling, live and offline check-in, the +3 award, and a second account on the same phone | Passes |
+| Permission revoked while the app is closed | `firebase/scripts/revoke-evidence.sh`: a scan is saved offline, the camera permission is revoked (Android kills the app), and the new process must still be signed in with the scan queued and then uploaded | Passes on the Pixel 2 and the Pixel 7a ([log](evidence-permission-revoked.txt)) |
+| Release build | The signed `app-release.apk` installed on the Pixel 2 and signed in against `scpd-tracker` | Signs in and shows the student's points |
