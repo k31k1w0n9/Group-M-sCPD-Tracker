@@ -1,6 +1,9 @@
 package com.example.scpd_tracker.ui.student
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -18,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -99,16 +101,13 @@ private fun NavHostController.openTab(route: String) = navigate(route) {
  */
 @Composable
 fun StudentShell(onSignOut: () -> Unit) {
-    val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    // With nothing focused, Android hands focus to the first focusable field (the hero search) when the
+    // keyboard window closes after sign-in, and the keyboard pops up on Home. An invisible holder keeps it.
+    val focusHolder = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        // Focus can move from the removed sign-in form to the first field in the new screen.
         withFrameNanos { }
-        focus.clearFocus(force = true)
-        keyboard?.hide()
-        // The hero search can pick focus up again once the first layouts settle; clear it once more.
-        kotlinx.coroutines.delay(400)
-        focus.clearFocus(force = true)
+        focusHolder.requestFocus()
         keyboard?.hide()
     }
     // Notifications are not asked for here: see ui/components/NotificationPermission.kt (asked in context instead).
@@ -131,6 +130,7 @@ fun StudentShell(onSignOut: () -> Unit) {
 
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.focusRequester(focusHolder).focusable())
             // From 600dp wide (phone landscape, tablets) the bottom bar becomes a side rail.
             val wide = maxWidth >= 600.dp
             if (wide) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.primary))
