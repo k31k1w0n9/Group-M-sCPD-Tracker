@@ -1,66 +1,33 @@
-**COMP3040 Mobile Device Programming — s-CPD Tracker (Group M)**
+**COMP3040 Mobile Device Programming - s-CPD Tracker (Group M)**
 
-| Group member | Student ID | Main responsibility |
-|---|---|---|
-| Moiz Israr Malik | 20705922 | Requirements and user stories: R1–R6 |
-| Tham Wing Lok | 20611657 | Technical design and diagrams |
-| Wong Cheuk Kei | 20602511 | UI/UX design and wireframes |
+| Group member | Student ID | Part 1 responsibility | Part 2 responsibility |
+|---|---|---|---|
+| Moiz Israr Malik | 20705922 | Requirements and user stories: R1-R6 | _[TODO: confirm]_ Notification and screen fixes (M1, M2), Room and WorkManager tests for offline attendance |
+| Tham Wing Lok | 20611657 | Technical design and diagrams | _[TODO: confirm]_ Settings, attendance review states, as-built architecture and sync diagrams |
+| Wong Cheuk Kei | 20602511 | UI/UX design and wireframes | _[TODO: confirm]_ Frontend integration, Firebase backend and security rules, release build |
 
-
-## 1. Project overview
-
-s-CPD is a native Android app for University of Nottingham Malaysia students and club committees. Students discover and book events, check in with a rotating QR code, and track verified attendance. Events that need a later checkpoint show the two-scan requirement before booking. Committees submit events and run check-in. The s-CPD office reviews submissions and corrects attendance in the backend. The app adds two original features: personalised event recommendations and weekly attendance streaks.
-
-The documentation is split into short pages so each one can be read on its own. Sections 2 to 5 are the Part 1 proposal. Sections 6 to 9 record what changed while we built the app, including our response to the SQA requirements review.
-
-| Section | Page | What it covers |
-|:---:|---|---|
-| **2** | [Requirements analysis](docs/2-requirements-analysis.md) | Functional and non-functional requirements, user stories, role permissions and original features |
-| **3** | [Challenges, risks, and assumptions](docs/3-challenges-risks-assumptions.md) | Attendance, booking and access risks, and the assumptions behind the design |
-| **4** | [Architecture](docs/4-1-architecture.md) | MVVM app structure, Firebase backend, roles and sign-in |
-| | [Screen flows](docs/4-2-screen-flows.md) | Student and Committee navigation |
-| | [Status terms and data model](docs/4-3-status-and-data-model.md) | Status definitions, lifecycles and the entity-relationship diagram |
-| | [Attendance security and offline sync](docs/4-4-attendance-security-and-sync.md) | Arrival and checkpoint verification, saved QR scans and attendance outcomes |
-| **5** | [Student wireframes](docs/5-1-student-wireframes.md) | Entry, discovery, booking, My Events, check-in, progress and profile |
-| | [Committee wireframes](docs/5-2-committee-wireframes.md) | Entry, dashboard, submissions, events, check-in, attendance and account |
-| | [UI rule book](docs/ui-rules.md) | The Refined v3 rules every app screen is checked against: words, buttons, headers, footers, sheets and cards |
-| **6** | [Changes since Part 1](docs/part2/6-changes-since-part1.md) | Design, security and code changes made while building the app, and why |
-| **7** | [User stories v2](docs/part2/7-user-stories-v2.md) | Re-ranked stories, new stories and abuse stories, each linked to its test |
-| **8** | [Threat model](docs/part2/8-threat-model.md) | Twelve ways to cheat, the defence for each, its test and what remains weak |
-| **9** | [SQA review response](docs/part2/9-sqa-review-response.md) | Each finding from SQA Group 13's requirements review and how we fixed it |
-| **10** | [Backend on the free Firebase plan](docs/part2/10-free-tier-backend.md) | Where each server check lives without Cloud Functions, deployment, and testing evidence |
+| Deliverable | Link |
+|---|---|
+| Source code | This repository, branch `main` |
+| Signed APK | _[TODO: link to `app-release.apk` in the GitHub release]_ |
+| Demonstration video (10 min) | _[TODO: link]_ |
+| Report (about 3000 words) | This page and the pages it links to |
 
 
-## 2. Requirements analysis
+## 1. Overview
 
-The app meets six requirements: event review (R1), discovery and booking (R2), check-in (R3), offline use (R4), points and progress (R5) and access (R6). Twenty-two user stories cover all three actors, including full events, attendance without a connection and attempts to cheat. [Read Section 2](docs/2-requirements-analysis.md).
+s-CPD is a native Android app, written in Kotlin with Jetpack Compose, for University of Nottingham Malaysia students and club committees. Students find and book approved events, check in with a rotating QR code, and see the points they have earned. Committees create events, submit them for approval and run check-in. The s-CPD office approves events and corrects attendance in the backend, as the brief allows. All three actors share one Firebase backend.
 
-
-## 3. Challenges, risks, and assumptions
-
-The main risks are proxy check-in, relayed codes, late or altered offline scans, overbooking and cross-club access. Each risk has a response and the limitation that remains. [Read Section 3](docs/3-challenges-risks-assumptions.md).
+The report follows the structure in the coursework brief: [delivered scope](#3-delivered-scope), [technical design](#4-technical-design-and-implementation), [challenges and solutions](#5-challenges-and-solutions) and [testing and validation](#6-testing-and-validation). Longer pages are linked from each section.
 
 
-## 4. Technical design
+## 2. Build and run
 
-The Kotlin app uses MVVM with repositories, Room for offline data and Firebase for shared data and trusted operations. Section 4 is split into four pages: [architecture](docs/4-1-architecture.md), [screen flows](docs/4-2-screen-flows.md), [status terms and data model](docs/4-3-status-and-data-model.md), and [attendance security and offline sync](docs/4-4-attendance-security-and-sync.md).
+1. Open the project in Android Studio (a version that supports AGP 9.4 and compile SDK 37) and let Gradle sync.
+2. Create an emulator that matches the marking device: **Pixel 2 (1080 × 1920, 420 dpi), Android 12 (API 31) or newer**.
+3. Run the `app` configuration. This debug build uses the in-memory backend, so it works without any setup.
 
-
-## 5. UI design and wireframes
-
-The Part 1 wireframes show the main journeys and example states. The Part 2 frontend follows Refined v3 on every screen for both roles, and keeps the Refined v2 campus hero on each tab, which collapses to a navy bar when you scroll. The [UI rule book](docs/ui-rules.md) lists the rules each screen is checked against on the Pixel 2 emulator. The Part 2 changes and SQA response explain the app's behaviour. [Student proposal wireframes](docs/5-1-student-wireframes.md) · [Committee proposal wireframes](docs/5-2-committee-wireframes.md) · [Refined v2](https://www.figma.com/design/Um4ZLQMFP2mEoEEnYOL8oM/Mobile-Device-Programming?node-id=325-2998) · [Refined v3](https://www.figma.com/design/Um4ZLQMFP2mEoEEnYOL8oM/Mobile-Device-Programming?node-id=368-2)
-
-
-## 6–10. Part 2 changes
-
-The app is complete for both roles and runs on Firebase (project `scpd-tracker`). Firestore security rules do the server-side checks, because the free Spark plan has no Cloud Functions. Debug builds and all automated tests still use an in-memory backend behind the same repository interfaces. Each person has one account. A club can have several committee accounts, each with its own role (owner, committee or scanner), and a committee member can sign in to the student side with the same email. Check-ins made offline are saved in Room and uploaded by WorkManager, even after the app is closed or a permission is turned off in Settings. [Changes since Part 1](docs/part2/6-changes-since-part1.md) · [User stories v2](docs/part2/7-user-stories-v2.md) · [Threat model](docs/part2/8-threat-model.md) · [SQA review response](docs/part2/9-sqa-review-response.md) · [Backend on the free Firebase plan](docs/part2/10-free-tier-backend.md).
-
-
-## Build and run
-
-1. Open the project in Android Studio (a version that supports AGP 9.4 and compile SDK 37) and let Gradle sync. Gradle downloads the JDK it needs automatically.
-2. Create an emulator matching the marking device: **Pixel 2, Android 12 (API 31) or newer**.
-3. Run the `app` configuration.
+To install the build the markers use, install the signed APK from the table above. It always talks to our Firebase project `scpd-tracker`.
 
 From a terminal: `./gradlew assembleDebug` builds the app, `./gradlew testDebugUnitTest` runs the unit tests, and `./gradlew connectedDebugAndroidTest` runs the instrumented tests on a running emulator.
 
@@ -68,66 +35,78 @@ From a terminal: `./gradlew assembleDebug` builds the app, `./gradlew testDebugU
 
 | Build | Backend |
 |---|---|
-| `./gradlew installDebug` | In-memory demo backend (all automated tests use this) |
+| `./gradlew installDebug` | In-memory backend (all automated tests use it) |
 | `./gradlew installDebug -Pscpd.backend=firebase` | Local Firebase emulators, project `demo-scpd` |
 | `./gradlew installDebug -Pscpd.firebase.target=live` | The real Firebase project `scpd-tracker` |
-| `./gradlew assembleRelease` | Always the real `scpd-tracker` project, never the emulators |
+| `./gradlew assembleRelease` | Always `scpd-tracker`, never the emulators |
 
-The signed release APK is the build for the markers. The Firebase project IDs and the release keystore come from `~/.gradle/gradle.properties` (`scpd.firebase.live.*` and `scpd.release.*`), never from the repo. Without the Firebase values a release build stops with an error. Without the keystore values the APK is unsigned. Setup, deploying the rules and loading the demo data are in [`firebase/README.md`](firebase/README.md).
+The Firebase project values and the release keystore come from `~/.gradle/gradle.properties`, never from the repository. Setting up Firebase, deploying the rules and loading the demo data are described in [`firebase/README.md`](firebase/README.md).
 
 ### Demo accounts
 
 Every account uses the password `scpd-demo`.
 
-| Email | Role | Notes |
+| Email | Role | What it shows |
 |---|---|---|
-| `student1@scpd.example` | Student | Aisha. Booked on today's live Leadership Workshop, with 3 weeks of history and one reversed award. |
-| `student2@scpd.example` | Student | Daniel. Has not chosen interests yet, so the first-run Interests screen appears. |
-| `committee.tech@scpd.example` | Club Committee | Computer Science Society owner. Runs the live workshop. |
-| `committee2.tech@scpd.example` | Club Committee | A second personal account for the same club (no shared club login). |
-| `scanner.tech@scpd.example` | Club Committee | Firebase only. CS Society scanner: can run check-in, but the rules refuse creating, editing or cancelling events. |
-| `committee.arts@scpd.example` | Club Committee | Arts Club. Can't see CS Society drafts or attendees. |
-| `office@scpd.example` | s-CPD office | Firebase only. No Android screens: works in the Firebase console. |
+| `student1@scpd.example` | Student | Aisha. Booked on today's live Leadership Workshop, with 3 weeks of history and one reversed award |
+| `student2@scpd.example` | Student | Daniel. Has not chosen interests yet, so the first-run Interests screen appears |
+| `committee.tech@scpd.example` | Club Committee | Computer Science Society owner. Runs the live workshop |
+| `committee2.tech@scpd.example` | Club Committee | A second personal account for the same club (no shared club login) |
+| `scanner.tech@scpd.example` | Club Committee | Firebase only. Can run check-in, but the rules refuse creating, editing or cancelling events |
+| `committee.arts@scpd.example` | Club Committee | Arts Club. Can't see CS Society drafts or attendees |
+| `office@scpd.example` | s-CPD office | Firebase only. No Android screens: works in the Firebase console |
 
-Event dates are generated relative to today, so there is always an event happening now, a full event and a clashing pair. The in-memory data resets when the app process ends. On Firebase the data stays until the seed script is run again.
+Event dates are generated relative to the moment the data is loaded, so there is always an event happening now, a full event and a clashing pair.
 
 ### Acting as the s-CPD office
 
-The brief lets the admin work in the backend only. On Firebase, the office approves events, clears flags and reverses awards in the Firebase console (or the Emulator UI at http://localhost:4000 when running locally). Debug builds also have a **Developer menu** (Profile or Account → Developer menu). It can:
+On Firebase, the office approves events, clears flags and reverses awards in the Firebase console. Debug builds also have a **Developer menu** (Profile or Account → Developer menu) that can approve or reject events, reverse the latest award, simulate being offline and move the clock forward one hour.
 
-- approve, reject or request changes to submitted events
-- reverse the latest award for the signed-in student
-- simulate being offline
-- move the clock forward one hour, to show deadlines
-
-### Demo walkthrough
-
-This uses the in-memory debug build, which has the debug QR reader and the developer menu.
+### Demo walkthrough (in-memory debug build)
 
 1. Sign in as `committee.tech`, open **Check-in → Leadership Workshop**, and leave the live QR on screen.
-2. Sign out, then sign in as `student1`. Tap **Check in** on Home and use **Debug: read the organiser's live QR** (the emulator has no camera to point at another phone), or type the 6-digit backup code.
-3. Turn on **Simulate offline** in the developer menu and scan again. The stage shows **Saved on phone**. Turn it off and the scan uploads and verifies by itself.
+2. Sign out and sign in as `student1`. Tap **Check in** on Home and use **Debug: read the organiser's live QR** (the emulator has no camera to point at another phone), or type the 6-digit backup code.
+3. Turn on **Simulate offline** in the Developer menu and scan again. The stage shows **Saved on phone**. Turn it off and the scan uploads and verifies by itself.
 4. As the committee, tap **Open checkpoint**. As the student, scan the checkpoint. Both stages are verified and 3 points are added.
-5. In the developer menu, reverse the award. Progress shows the −3 line with the office's reason.
+5. In the Developer menu, reverse the award. Progress shows the -3 line with the office's reason.
 
 
-## Tests
+## 3. Delivered scope
 
-| Kind | Where | What it covers |
+| Requirement | What the app delivers | Evidence |
 |---|---|---|
-| Domain (JUnit) | `app/src/test/.../domain` | Booking rules, streak weeks, recommendation ranking, event form validation and attendance outcomes |
-| Data (coroutines-test) | `app/src/test/.../data/fake` | Booking transaction and waitlist, offline queue and sync, signed codes, rate limiting and device flags |
-| Offline queue (Robolectric) | `app/src/test/.../data/local` | The Room scan queue (duplicate scans, order, clearing on sign-out) and the WorkManager job that uploads a saved scan after reconnecting |
-| QR codes (JUnit) | `app/src/test/.../data/firebase` | QR and backup-code signing, matching the rules' maths |
-| ViewModel (coroutines-test) | `app/src/test/.../ui` | Every screen's state, including offline, double taps and state that survives recreation |
-| Theme (JUnit) | `app/src/test/...` | WCAG AA contrast for every text and status colour pair |
-| Compose UI and end-to-end (instrumented) | `app/src/androidTest` | Screens at the Pixel 2 size (411 × 731 dp), sign-in for both roles, and rotation |
-| Permission revoked (instrumented) | `app/src/androidTest/.../PermissionRevokedTest.kt` | The camera turned off in Settings: the app restarts signed in with saved scans kept. Recorded run: [evidence](docs/part2/evidence-permission-revoked.txt) |
-| Firebase end to end (instrumented) | `app/src/androidTest/.../FirebaseBackendSmokeTest.kt` | The real app code against the Firebase emulators: booking, live and offline check-in, the +3 award, a second account on one phone |
-| Security rules (Node) | `firebase/test` | Every Firestore rule, run with `npm test` in `firebase/` |
+| **R1** Approval workflow | Committees draft events and submit them for approval. The office approves, rejects or requests changes. An approved event is locked: the club can't edit it, only cancel it. | User stories R1 in [Section 7](docs/part2/7-user-stories-v2.md#r1--event-review) |
+| **R2** Marketplace and booking | Home and Explore show approved events with search, interest filters and recommendations. A full event offers a waitlist, and the first student on it gets a cancelled place. A clashing booking is refused, and a student can hold at most 5 active bookings. | [Section 7, R2](docs/part2/7-user-stories-v2.md#r2--marketplace-and-booking) |
+| **R3** Secure and reliable attendance | Signed QR and backup codes rotate every 30 seconds and are checked against the server's clock. Events can require a second checkpoint scan. One account is bound to one phone, and a second account on the same phone is held for review. Backup codes allow 5 tries. | [Threat model](docs/part2/8-threat-model.md) |
+| **R4** Online and offline | A scan without a connection is saved in Room and shows **Saved on phone**. WorkManager uploads it when the phone is back online, even if the app was closed. The server accepts it only within 2 hours of check-in closing. The committee phone keeps showing valid codes offline. | [Offline](docs/part2/10-free-tier-backend.md#offline) |
+| **R5** Points and progress | 3 points are credited once both stages are verified. Points for a flagged record are held until the office clears it. A reversal keeps the history and shows the office's reason. Members earn no points at their own club's events. | [Section 7, R5](docs/part2/7-user-stories-v2.md#r5--points-and-progress) |
+| **R6** Roles and access | Firebase Authentication with email and password. Firestore security rules decide what each role can read and write. Each club has personal committee accounts with the role owner, committee or scanner. | [Section 10](docs/part2/10-free-tier-backend.md) |
+| **Own feature 1** Personalised recommendations | Students choose interests. Home ranks events by those interests and by the student's verified attendance, and says why each one is suggested. | [Section 2](docs/2-requirements-analysis.md#original-features) |
+| **Own feature 2** Weekly attendance streak | Progress counts consecutive weeks with verified attendance, and recalculates when an award is reversed. | [Section 2](docs/2-requirements-analysis.md#original-features) |
+
+**Not delivered, and known limits.** _[TODO: list anything from R1-R6 that is still partial on the final build.]_ The 5-booking limit and the clash check run on the phone only, because Firestore rules can't run a query. Posters use built-in artwork, because Cloud Storage needs a paid plan. Notifications are local and can be up to 15 minutes late while the app is closed, because the free plan has no Cloud Functions to send push messages.
 
 
-## Project structure
+## 4. Technical design and implementation
+
+**Architecture.** The app uses MVVM with repositories. Each screen has a ViewModel that exposes one `StateFlow` of screen state, and the Compose screen only draws that state and sends user actions back. ViewModels call repository interfaces (`data/Repositories.kt`), never Firebase directly. `AppContainer` builds every repository in one place and chooses the backend: the in-memory backend for tests, or the Firebase repositories. Business rules such as booking limits, streaks and recommendations are plain Kotlin classes in `domain/`, so they are unit-tested without Android.
+
+**Backend.** Firebase Authentication and Cloud Firestore on the free Spark plan. Because Spark has no Cloud Functions, the server-side checks are written as Firestore security rules, which run on Google's servers and can't be skipped by a modified app. [Section 10](docs/part2/10-free-tier-backend.md) shows where each check from the Part 1 design now lives.
+
+**Offline.** Scans are written to a Room table first and uploaded by a WorkManager job with a network constraint and exponential backoff. Each scan has a client-generated request ID, so an upload that is retried can't be counted twice. The Firebase session and the queue are both stored on disk, so they survive Android killing the app when a permission is turned off in Settings.
+
+**Design patterns and why.**
+
+| Pattern | Where | Advantage for this app |
+|---|---|---|
+| MVVM with unidirectional state | Every screen | Screen state survives rotation, and ViewModels are tested without a device |
+| Repository interfaces | `data/` | The same screens run on the in-memory or the Firebase backend, so the UI tests need no network |
+| Outbox (local queue, then upload) | `data/local/` | A check-in is never lost when the network drops or the app is killed |
+| Manual dependency injection | `di/AppContainer` | One place to swap implementations, without the build cost of a DI framework |
+
+**Diagrams.** [Architecture as built](docs/part2/6-changes-since-part1.md#architecture-as-built) · [Check-in and offline sync as built](docs/part2/6-changes-since-part1.md#check-in-and-offline-sync-as-built) · [Status terms and data model](docs/4-3-status-and-data-model.md) · [Screen flows](docs/4-2-screen-flows.md)
+
+**Project structure.**
 
 ```
 app/src/main/java/com/example/scpd_tracker/
@@ -138,16 +117,82 @@ app/src/main/java/com/example/scpd_tracker/
   di/           AppContainer: builds every repository in one place and picks the backend
   ui/           One package per feature, each with its screen and ViewModel; navigation/ chooses the graph by role
 firebase/       Firestore security rules, rules tests and the demo seed script
-docs/           Sections 2 to 10 and the UI rule book
+docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 ```
 
 
-## Credits and licences
+## 5. Challenges and solutions
+
+| Challenge | What we did | Where it is explained |
+|---|---|---|
+| No budget for Cloud Functions, which Part 1 relied on for every server check | Moved each check into Firestore security rules, using the server clock, `get()` and `getAfter()`, and tested every rule on the emulator | [Section 10](docs/part2/10-free-tier-backend.md) |
+| Stopping a student checking in for a friend | Rotating signed codes, a second checkpoint scan, one phone per account, and the screen lock before a check-in. A friend at the event holding the real, unlocked phone can still cheat. | [Section 8](docs/part2/8-threat-model.md) |
+| A permission turned off in Settings kills the app, which lost in-memory scans and the session | Stored the session and the scan queue on disk, then proved it with a recorded revoke test | [Evidence](docs/part2/evidence-permission-revoked.txt) |
+| The markers' emulator can't reach a laptop running the Firebase emulators | A real Firebase project for the release build, with the project values kept outside the repository | [Section 10](docs/part2/10-free-tier-backend.md#deployment-and-builds) |
+| Several committee members sharing one club login | Personal accounts with a role per club, checked by the rules | [Section 10](docs/part2/10-free-tier-backend.md) |
+| Requirements review findings from SQA | Each finding answered and fixed | [Section 9](docs/part2/9-sqa-review-response.md) |
+| _[TODO: add any further technical, design or testing challenges from the final weeks]_ | | |
+
+
+## 6. Testing and validation
+
+**Strategy.** Most logic is tested on the JVM, where tests are fast and repeatable. Screens and whole journeys are tested on the Pixel 2 emulator, and the security rules are tested on the Firestore emulator.
+
+| Kind | Where | What it covers |
+|---|---|---|
+| Domain (JUnit) | `app/src/test/.../domain` | Booking rules, streak weeks, recommendation ranking, event form validation and attendance outcomes |
+| Data (coroutines-test) | `app/src/test/.../data/fake` | Booking transaction and waitlist, offline queue and sync, signed codes, rate limiting and device flags |
+| Offline queue (Robolectric) | `app/src/test/.../data/local` | The Room scan queue (duplicate scans, order, clearing on sign-out) and the WorkManager job that uploads a saved scan after reconnecting |
+| ViewModel (coroutines-test) | `app/src/test/.../ui` | Every screen's state, including offline, double taps and state that survives recreation |
+| Theme (JUnit) | `app/src/test/...` | WCAG AA contrast for every text and status colour pair |
+| Compose UI and end to end (instrumented) | `app/src/androidTest` | Screens at the Pixel 2 size (411 × 731 dp), sign-in for both roles, and rotation |
+| Permission revoked (instrumented) | `PermissionRevokedTest.kt` | The camera turned off in Settings: the app restarts signed in with saved scans kept |
+| Firebase end to end (instrumented) | `FirebaseBackendSmokeTest.kt` | The real app code against Firebase: booking, live and offline check-in, the +3 award, a second account on one phone |
+| Security rules (Node) | `firebase/test` | Every Firestore rule, run with `npm test` in `firebase/` |
+
+**Results.** Run on 3 December 2026 on `feature/frontend-integration`. _[TODO: re-run on the final `main` build and update the date and numbers.]_
+
+| Check | Result |
+|---|---|
+| Unit tests (`./gradlew testDebugUnitTest`) | 186 / 186 pass |
+| Security rules (`npm test`) | 47 / 47 pass |
+| Firebase end to end, Pixel 2 API 31, against `scpd-tracker` | Pass |
+| Permission revoked while the app is closed | Pass on Pixel 2 and Pixel 7a ([log](docs/part2/evidence-permission-revoked.txt)) |
+| Signed release APK on Pixel 2 API 31 | Signs in and shows the student's points |
+| Instrumented UI tests (`./gradlew connectedDebugAndroidTest`) | _[TODO: number passed]_ |
+
+**Difficult conditions.** No network: the offline queue tests and the Firebase offline check-in. Rotation: the end-to-end rotation test and the ViewModel recreation tests. Invalid input: `EventFormValidatorTest`, the backup-code format check and the rules tests for altered or expired codes.
+
+**Validation with users.** _[TODO: who tried the app (for example 5 students and 2 committee members), the tasks they did, what they said, and what we changed because of it.]_ The SQA team's requirements review and our response are in [Section 9](docs/part2/9-sqa-review-response.md).
+
+
+## 7. Documentation
+
+| Section | Page | What it covers |
+|:---:|---|---|
+| **2** | [Requirements analysis](docs/2-requirements-analysis.md) | Part 1 requirements, user stories, role permissions and original features |
+| **3** | [Challenges, risks and assumptions](docs/3-challenges-risks-assumptions.md) | Part 1 risks and the assumptions behind the design |
+| **4** | [Architecture](docs/4-1-architecture.md) · [Screen flows](docs/4-2-screen-flows.md) · [Status terms and data model](docs/4-3-status-and-data-model.md) · [Attendance security and offline sync](docs/4-4-attendance-security-and-sync.md) | Part 1 technical design |
+| **5** | [Student wireframes](docs/5-1-student-wireframes.md) · [Committee wireframes](docs/5-2-committee-wireframes.md) · [Figma Refined v3](https://www.figma.com/design/Um4ZLQMFP2mEoEEnYOL8oM/Mobile-Device-Programming?node-id=368-2) | Part 1 wireframes and the final design |
+| **6** | [Changes since Part 1](docs/part2/6-changes-since-part1.md) | Design, security and code changes while building, and why |
+| **7** | [User stories v2](docs/part2/7-user-stories-v2.md) | Re-ranked stories, new stories and abuse stories, each linked to its test |
+| **8** | [Threat model](docs/part2/8-threat-model.md) | Twelve ways to cheat, the defence for each, its test and what remains weak |
+| **9** | [SQA review response](docs/part2/9-sqa-review-response.md) | Each finding from SQA Group 13's requirements review and how we fixed it |
+| **10** | [Backend on the free Firebase plan](docs/part2/10-free-tier-backend.md) | Where each server check lives, deployment, and testing evidence |
+
+
+## 8. Use of AI
+
+AI tools were used as allowed by the module's AI use policy, and each member submits their own AI declaration form. _[TODO: one or two lines on which tools were used and for what, matching the declaration forms.]_
+
+
+## 9. Credits and licences
 
 - [Inter](https://rsms.me/inter/) typeface: SIL Open Font License 1.1 (`app/src/main/assets/licenses/inter-ofl.txt`).
 - [ZXing](https://github.com/zxing/zxing) for drawing QR codes: Apache License 2.0.
 - [CameraX](https://developer.android.com/jetpack/androidx/releases/camera), Jetpack Compose, Navigation, Lifecycle, DataStore, Biometric, Room and WorkManager: Apache License 2.0.
 - [Firebase Android SDK](https://github.com/firebase/firebase-android-sdk) (Authentication and Cloud Firestore): Apache License 2.0.
-- [Robolectric](https://robolectric.org/) for the offline queue tests: MIT License.
 - [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning): ML Kit Terms of Service.
+- [Robolectric](https://robolectric.org/) for the offline queue tests: MIT License.
 - Material Symbols icons: Apache License 2.0.
+- _[TODO: source and licence for the event photos and the Gilbert artwork]_
