@@ -34,11 +34,14 @@ On Windows, if the emulator's Java fails to open its socket under a user folder 
 
 ## Run it against the live project
 
-1. In the Firebase console for `scpd-tracker`, add a **Web app** (Project settings > Your apps). The project has none yet.
-2. Copy `.env.example` to `.env.local` (gitignored) and fill in the web app's `apiKey` and `appId`.
-3. Deploy the rules from `firebase/` first (`npx firebase deploy --only firestore:rules --project scpd-tracker`):
-   the console needs the `auditLog` rules added with it.
-4. `npm run dev:live`, or `npm run build` for a static site in `dist/`.
+The web app "s-CPD office console" is registered on `scpd-tracker`, and its rules (with `auditLog`) are deployed.
+
+1. Save the web app's config as `console/firebase.live.json` (gitignored). From `firebase/`:
+   `npx firebase apps:sdkconfig WEB 1:505373303924:web:5cc00ef92d38000e345d21 --project scpd-tracker`, then copy
+   `apiKey`, `authDomain`, `projectId` and `appId` into that file as JSON. `VITE_FIREBASE_*` variables
+   (see `.env.example`) override it if set.
+2. `npm run dev:live`, or `npm run build` for a static site in `dist/`.
+3. Sign in with an office account: one that has a document in `admins/{uid}` on the live project.
 
 Firebase Hosting is free on Spark. To host it, add to `firebase/firebase.json`:
 `"hosting": { "public": "../console/dist", "ignore": ["**/.*"], "rewrites": [{ "source": "**", "destination": "/index.html" }] }`,
