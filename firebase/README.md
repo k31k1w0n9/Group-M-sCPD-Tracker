@@ -28,8 +28,8 @@ under a user folder whose name has a space. `run-tests.sh` already works around 
 
 ## Run the app on the emulators
 
-1. `npm run emulators` and leave it running. The Emulator UI is at http://localhost:4000. The s-CPD office
-   approves events, clears flags and reverses awards in the backend console: see `../console/README.md`.
+1. `npm run emulators` and leave it running. The Emulator UI is at http://localhost:4000. The s-CPD office uses
+   it to approve events, clear flags and reverse awards.
 2. In a second terminal: `npm run seed`. It empties both emulators and loads the demo data, so run it again
    whenever you want a fresh start. Every account's password is `scpd-demo`:
    `student1@scpd.example`, `student2@scpd.example`, `committee.tech@scpd.example`, `committee.arts@scpd.example`,
