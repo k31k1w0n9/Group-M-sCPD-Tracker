@@ -1,0 +1,18 @@
+{
+  "name": "scpd-office-console",
+  "private": true,
+  "type": "module",
+  "description": "s-CPD office backend console: a desktop web app on the same Firebase project as the Android app",
+  "scripts": {
+    "dev": "vite --mode emulator",
+    "dev:live": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
