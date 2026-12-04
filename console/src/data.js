@@ -14,15 +14,21 @@ const env = import.meta.env;
 export const usingEmulators = env.MODE === 'emulator' || env.VITE_USE_EMULATORS === 'true';
 const config = usingEmulators
   ? { apiKey: 'demo-key', authDomain: 'demo-scpd.firebaseapp.com', projectId: env.VITE_FIREBASE_PROJECT_ID ?? 'demo-scpd' }
-  : {
-    apiKey: env.VITE_FIREBASE_API_KEY,
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: env.VITE_FIREBASE_PROJECT_ID,
-    appId: env.VITE_FIREBASE_APP_ID,
-  };
+  : liveConfig();
 export const configProblem = !config.apiKey || !config.projectId
-  ? 'Firebase settings are missing. Copy console/.env.example to console/.env.local and fill it in (see console/README.md).'
+  ? 'Firebase settings are missing. Create console/firebase.live.json (see console/README.md).'
   : null;
+
+/** The web app's config: console/firebase.live.json (gitignored, optional), overridden by VITE_FIREBASE_* variables. */
+function liveConfig() {
+  const file = Object.values(import.meta.glob('../firebase.live.json', { eager: true, import: 'default' }))[0] ?? {};
+  return {
+    apiKey: env.VITE_FIREBASE_API_KEY ?? file.apiKey,
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? file.authDomain,
+    projectId: env.VITE_FIREBASE_PROJECT_ID ?? file.projectId,
+    appId: env.VITE_FIREBASE_APP_ID ?? file.appId,
+  };
+}
 
 const app = configProblem ? null : initializeApp(config);
 export const auth = app ? getAuth(app) : null;
