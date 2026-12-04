@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, increment, orderBy, query, serverTimestamp, setDoc,
+  Timestamp, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, increment, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { backupCode, qrSig, windowAt } from './codes.mjs';
@@ -391,6 +391,87 @@ describe('points ledger', () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'clubs/cs/members/alice'), { role: 'scanner' }));
     await verifiedArrival();
     await assertFails(setDoc(doc(as('alice'), 'ledger/live_alice_award'), award('live', 'alice', 'Live workshop')));
+  });
+
+  it('no award for a record the office rejected, even without a flag', async () => {
+    await verifiedArrival();
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'attendance/live_alice'), { rejectReason: 'Left after 5 minutes' }));
+    await assertFails(setDoc(doc(as('alice'), 'ledger/live_alice_award'), award('live', 'alice', 'Live workshop')));
+  });
+});
+
+// ---- Office console ----------------------------------------------------------------------------
+
+describe('office console', () => {
+  const entry = (over = {}) => ({
+    at: serverTimestamp(), by: 'office', byName: 's-CPD office', area: 'events', path: 'events/draft', label: 'Draft talk',
+    from: 'Pending review', to: 'Approved', detail: null, reason: null, undo: null, undoes: null, ...over,
+  });
+
+  it('the office reads every admin account; a student reads none', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'admins/office2'), { name: 'Second desk' }));
+    await assertSucceeds(getDocs(collection(as('office'), 'admins')));
+    await assertFails(getDoc(doc(as('alice'), 'admins/office')));
+  });
+
+  it('a review decision and its change log entry are written together', async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'events/draft'), { reviewStatus: 'PendingReview' }));
+    const db = as('office');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'events/draft'), { reviewStatus: 'Approved', reviewComment: null });
+    batch.set(doc(collection(db, 'auditLog')), entry());
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDocs(collection(db, 'auditLog')));
+  });
+
+  it('change log entries cannot be edited, deleted, backdated or written in another admin\'s name', async () => {
+    const db = as('office');
+    await assertSucceeds(setDoc(doc(db, 'auditLog/e1'), entry()));
+    await assertFails(updateDoc(doc(db, 'auditLog/e1'), { reason: 'changed later' }));
+    await assertFails(deleteDoc(doc(db, 'auditLog/e1')));
+    await assertFails(setDoc(doc(db, 'auditLog/e2'), entry({ at: ts(Date.now() - 24 * HOUR) })));
+    await assertFails(setDoc(doc(db, 'auditLog/e3'), entry({ by: 'office2' })));
+    await assertFails(setDoc(doc(db, 'auditLog/e4'), entry({ extra: 'field' })));
+  });
+
+  it('students and committee cannot read or write the change log', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'auditLog/e1'), entry({ at: ts(Date.now()) })));
+    await assertFails(getDoc(doc(as('alice'), 'auditLog/e1')));
+    await assertFails(getDocs(collection(as('com'), 'auditLog')));
+    await assertFails(setDoc(doc(as('alice'), 'auditLog/e2'), entry({ by: 'alice' })));
+  });
+
+  it('the office rejects a paid record: reject reason, -3 reversal and log entry in one batch', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'attendance/live_alice'), {
+        eventId: 'live', userId: 'alice', clubId: 'cs', deviceId: 'phone-a', flagged: 'Same phone used by another account',
+        arrival: { method: 'qr', window: 1, sig: 'x', offline: false, receivedAt: ts(Date.now()), requestId: 'r' },
+      });
+      await setDoc(doc(db, 'ledger/live_alice_award'), {
+        userId: 'alice', eventId: 'live', eventTitle: 'Live workshop', eventDate: '2026-11-26', points: 3, reason: 'Verified attendance', createdAt: ts(Date.now()),
+      });
+    });
+    const db = as('office');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'attendance/live_alice'), { rejectReason: 'Scanned for a friend' });
+    batch.set(doc(db, 'ledger/live_alice_reversal'), {
+      userId: 'alice', eventId: 'live', eventTitle: 'Live workshop', eventDate: '2026-11-26', points: -3, reason: 'Scanned for a friend', createdAt: serverTimestamp(),
+    });
+    batch.set(doc(collection(db, 'auditLog')), entry({ area: 'attendance', path: 'attendance/live_alice', label: 'Alice', from: 'Under review', to: 'Rejected' }));
+    await assertSucceeds(batch.commit());
+    // The office reads a reversal that does not exist yet (the console checks before writing one).
+    await assertSucceeds(getDoc(doc(db, 'ledger/live_bob_reversal')));
+  });
+
+  it('the office gives a student a club seat and keeps clubIds in step', async () => {
+    const db = as('office');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'clubs/cs/members/alice'), { role: 'committee', position: 'Treasurer', email: null, addedBy: 'office' });
+    batch.update(doc(db, 'users/alice'), { clubIds: arrayUnion('cs') });
+    batch.set(doc(collection(db, 'auditLog')), entry({ area: 'users', path: 'users/alice', label: 'Alice', from: 'Student', to: 'Committee', undo: { kind: 'member', clubId: 'cs', uid: 'alice', before: null } }));
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(doc(as('com'), 'clubs/cs/members/bob'), { role: 'committee' }));
   });
 });
 
