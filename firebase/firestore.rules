@@ -40,8 +40,22 @@ service cloud.firestore {
     // ---- Accounts ------------------------------------------------------------------------------
 
     match /admins/{adminId} {
-      allow read: if signedIn() && adminId == uid();
+      allow read: if signedIn() && (adminId == uid() || isAdmin()); // the office console labels admin accounts
       allow write: if false; // the office adds admins in the Firebase console
+    }
+
+    // The office console's change log: one entry per decision, written in the same transaction as the change.
+    // Entries are never edited or deleted, and each one names the admin who wrote it, at the server's time.
+    match /auditLog/{entryId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && incoming().keys().hasOnly(['at', 'by', 'byName', 'area', 'path', 'label', 'from', 'to', 'detail', 'reason', 'undo', 'undoes'])
+        && incoming().by == uid()
+        && incoming().at == request.time
+        && incoming().area in ['events', 'attendance', 'users', 'points', 'clubs']
+        && incoming().path is string
+        && (incoming().get('reason', null) == null || (incoming().reason is string && incoming().reason.size() <= 1000));
+      allow update, delete: if false;
     }
 
     match /users/{userId} {
@@ -462,7 +476,8 @@ service cloud.firestore {
       allow create: if isAdmin() || (signedIn() && validAward(entryId));
 
       // A student may write their own +3 once (fixed ID), only for a complete, unflagged record of an
-      // event that awards points and is not run by the student's own club.
+      // event that awards points and is not run by the student's own club. A record the office rejected
+      // never earns points, even if its flag is later cleared.
       function validAward(entryId) {
         let eventId = incoming().eventId;
         let e = eventDoc(eventId);
@@ -477,6 +492,7 @@ service cloud.firestore {
           && e.pointsRequested == true
           && !exists(/databases/$(database)/documents/clubs/$(e.clubId)/members/$(uid()))
           && record.get('flagged', null) == null
+          && record.get('rejectReason', null) == null
           && record.get('arrival', null) != null
           && (e.attendanceMode == 'ArrivalOnly' || record.get('checkpoint', null) != null);
       }
