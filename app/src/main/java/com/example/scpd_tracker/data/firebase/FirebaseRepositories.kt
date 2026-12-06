@@ -69,7 +69,10 @@ class FirebaseStore(val fb: FirebaseHandles, val auth: FirebaseAuthRepository, p
     val myAttendanceDocs: Flow<List<DocumentSnapshot>> = mine(Collections.ATTENDANCE)
     val myLedgerDocs: Flow<List<DocumentSnapshot>> = mine(Collections.LEDGER)
 
-    fun eventDoc(id: String): Flow<DocumentSnapshot?> = perUser(null) { db.collection(Collections.EVENTS).document(id).snapshots() }
+    // One shared flow per event: each shareIn lives in the app scope for good, so a new one per call would leak.
+    private val eventDocs = java.util.concurrent.ConcurrentHashMap<String, Flow<DocumentSnapshot?>>()
+    fun eventDoc(id: String): Flow<DocumentSnapshot?> =
+        eventDocs.getOrPut(id) { perUser(null) { db.collection(Collections.EVENTS).document(id).snapshots() } }
 
     /** Bookings and attendance of one event, for its own club only (the rules need the clubId filter). */
     fun clubQuery(collection: String, eventId: String, clubId: String): Query =

@@ -72,7 +72,9 @@ service cloud.firestore {
 
       // One account, one phone. Switching phones is allowed once the 24-hour cooldown has passed.
       function validDeviceChange() {
-        return incoming().get('deviceId', null) == existing().get('deviceId', null)
+        // Keeping the phone keeps its bound time too, so the cooldown can't be skipped by backdating it.
+        return (incoming().get('deviceId', null) == existing().get('deviceId', null)
+              && incoming().get('deviceBoundAt', null) == existing().get('deviceBoundAt', null))
           || (incoming().deviceId is string && incoming().deviceId.size() <= 64
               && incoming().deviceBoundAt == request.time
               && (existing().get('deviceId', null) == null
@@ -106,7 +108,16 @@ service cloud.firestore {
         && incoming().waitlist == []
         && incoming().featured == false
         && incoming().createdBy == uid()
+        && sessionEmpty(incoming())
         && validContent(incoming()));
+
+      // A new draft has no check-in history, so nobody can pre-set an opened session before the office approves it.
+      function sessionEmpty(e) {
+        return e.get('checkInOpenedAt', null) == null && e.get('checkInClosedAt', null) == null
+          && e.get('checkpointOpenedAt', null) == null && e.get('checkpointOpen', false) == false
+          && e.get('openedBy', null) == null && e.get('submittedAt', null) == null
+          && e.get('reviewComment', null) == null && e.get('cancelReason', null) == null;
+      }
 
       allow update: if isAdmin()
         || (isClubMember(existing().clubId) && committeeUpdate())
@@ -232,8 +243,12 @@ service cloud.firestore {
     // The session secret for signed codes. Students never read it; the rules do, with get().
     match /eventSecrets/{eventId} {
       allow read: if isClubMember(eventDoc(eventId).clubId) || isAdmin();
-      allow create, update: if isClubMember(eventDoc(eventId).clubId)
+      allow create: if isClubMember(eventDoc(eventId).clubId)
         && incoming().secret is string && incoming().secret.size() >= 32
+        && incoming().createdBy == uid();
+      // Reopening check-in rewrites the same secret. Changing it would void every scan saved offline, so only the office can reset it.
+      allow update: if isClubMember(eventDoc(eventId).clubId)
+        && incoming().secret == existing().secret
         && incoming().createdBy == uid();
       allow delete: if isAdmin();
     }

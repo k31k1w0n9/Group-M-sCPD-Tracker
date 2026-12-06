@@ -22,9 +22,12 @@ import com.example.scpd_tracker.model.Stage
 import com.example.scpd_tracker.model.StageStatus
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -39,6 +42,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -165,7 +169,10 @@ class FirebaseAttendanceRepository(
         val result = try {
             withTimeout(FIREBASE_TIMEOUT_MS) { upload(uid, claim, offline = false) }
         } catch (e: Exception) {
-            if (!e.isNetworkProblem() || claim.viaBackupCode) throw e
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
+            // Any other error becomes an answer for the screen: thrown into the ViewModel it would crash the app or leave it stuck.
+            if (!e.isNetworkProblem() && !e.isTransient()) return ClaimResult.Rejected("This scan couldn't be checked. Try again or ask the organiser.")
+            if (claim.viaBackupCode) return ClaimResult.Rejected("The connection dropped. Backup codes need internet: try again, or scan the QR.")
             // The connection dropped mid-claim: keep the scan on the phone instead of losing it.
             queue.add(PendingScan.from(uid, claim))
             ScanSyncWorker.schedule(context)
@@ -177,13 +184,18 @@ class FirebaseAttendanceRepository(
 
     override suspend fun syncPending(): Int = syncLock.withLock {
         val uid = auth.uidOrNull() ?: return@withLock 0
+        // A claim that timed out earlier may still sit in Firestore's own write queue. Let the server answer it first,
+        // so the reads below show what the server kept, not the phone's guess.
+        withTimeoutOrNull(FIREBASE_TIMEOUT_MS) { db.waitForPendingWrites().await(); true } ?: return@withLock 0
         var sent = 0
         for (scan in queue.pendingNow(uid)) {
             if (!network.isOnline.value) break
             val result = try {
                 withTimeout(FIREBASE_TIMEOUT_MS) { upload(uid, scan.toClaim(), offline = true) }
             } catch (e: Exception) {
-                if (e.isNetworkProblem()) break else ClaimResult.Rejected("This scan couldn't be checked. Ask the organiser.")
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                // Only a definite answer may drop the token; a busy or over-quota server is asked again later.
+                if (e.isNetworkProblem() || e.isTransient()) break else ClaimResult.Rejected("This scan couldn't be checked. Ask the organiser.")
             }
             if (result is ClaimResult.Rejected) {
                 queue.addRejected(RejectedUpload("$uid|${scan.eventId}|${scan.stage}", uid, scan.eventId, scan.stage, result.reason))
@@ -193,9 +205,13 @@ class FirebaseAttendanceRepository(
             sent++
         }
         if (sent > 0) lastSynced.value = clock.now()
-        runCatching { reconcileAwards(uid) }
+        runCatching { withTimeout(FIREBASE_TIMEOUT_MS) { reconcileAwards(uid) } }
         sent
     }
+
+    private fun Throwable.isTransient(): Boolean = (this as? FirebaseFirestoreException)?.code in setOf(
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED, FirebaseFirestoreException.Code.ABORTED, FirebaseFirestoreException.Code.INTERNAL,
+    )
 
     /** Checks one claim against the rules by writing it. Returns a friendly reason when the rules refuse. */
     private suspend fun upload(uid: String, claim: AttendanceClaim, offline: Boolean): ClaimResult {
@@ -231,7 +247,13 @@ class FirebaseAttendanceRepository(
 
         val recordRef = db.collection(Collections.ATTENDANCE).document(pairId(event.id, uid))
         val record = recordRef.get().await()
-        if (record.get(stageKey) != null) return ClaimResult.Verified // already saved: a retry is fine
+        if (record.get(stageKey) != null) {
+            // Seen only in the phone's cache: the server hasn't accepted it yet, so keep the scan until it answers.
+            if (record.metadata.hasPendingWrites()) {
+                throw FirebaseFirestoreException("Stage not confirmed by the server yet", FirebaseFirestoreException.Code.UNAVAILABLE)
+            }
+            return ClaimResult.Verified // already saved: a retry is fine
+        }
 
         val boundDevice = db.collection(Collections.USERS).document(uid).get().await().getString("deviceId")
         val useRef = db.collection(Collections.DEVICE_USE).document(pairId(event.id, claim.deviceId))
@@ -250,7 +272,7 @@ class FirebaseAttendanceRepository(
             if (accepted) break
         }
         if (!accepted) return ClaimResult.Rejected(explainRefusal(eventSnap, claim, windows.first(), offline))
-        runCatching { reconcileAwards(uid) }
+        runCatching { withTimeout(FIREBASE_TIMEOUT_MS) { reconcileAwards(uid) } }
         return when (flag) {
             null -> ClaimResult.Verified
             SAME_PHONE -> ClaimResult.Rejected("Flagged for review: this phone has already checked in another account at this event.")
@@ -433,7 +455,11 @@ class FirebaseAttendanceRepository(
 
     /** Made on this phone from the session secret, so it keeps working offline once check-in is open. */
     override suspend fun currentCode(eventId: String, stage: Stage): CheckInCode? {
-        val snap = eventSnap(eventId, cacheFirst = true) ?: return null
+        // Asked every second. The check-in screen keeps a live listener on this event, so the cache is current;
+        // a server read per tick would use up the free plan's daily reads and stall the countdown.
+        val snap = runCatching { db.collection(Collections.EVENTS).document(eventId).get(Source.CACHE).await() }
+            .getOrNull()?.takeIf { it.exists() }
+            ?: eventSnap(eventId, cacheFirst = true) ?: return null
         if (!canManage(snap.getString("clubId"))) return null
         val event = snap.toEvent() ?: return null
         if (event.state != EventState.CheckInOpen) return null

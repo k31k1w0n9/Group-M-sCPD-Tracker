@@ -25,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -210,7 +211,11 @@ private fun AuthField(
     BasicTextField(
         value = value, onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-            .onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+            .onFocusChanged { focused = it.isFocused }.semantics {
+                contentDescription = label
+                // Tells autofill and password managers what the field holds (WCAG 1.3.5).
+                contentType = if (secret) ContentType.Password else ContentType.EmailAddress + ContentType.Username
+            },
         singleLine = true,
         textStyle = type.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),

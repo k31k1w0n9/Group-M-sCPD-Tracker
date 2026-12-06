@@ -95,6 +95,13 @@ describe('events', () => {
     await assertFails(setDoc(doc(as('com'), 'events/new3'), draft({ reviewStatus: 'Approved' })));
   });
 
+  it('a new draft cannot arrive with a check-in session already opened', async () => {
+    const db = as('com');
+    await assertFails(setDoc(doc(db, 'events/new5'), draft({ checkInOpenedAt: ts(Date.now() - HOUR) })));
+    await assertFails(setDoc(doc(db, 'events/new6'), draft({ checkpointOpen: true })));
+    await assertSucceeds(setDoc(doc(db, 'events/new7'), draft({ checkInOpenedAt: null, checkpointOpen: false, submittedAt: null })));
+  });
+
   it('a draft can be submitted when it starts more than 2 days ahead', async () => {
     await assertSucceeds(updateDoc(doc(as('com'), 'events/draft'), { reviewStatus: 'PendingReview', submittedAt: serverTimestamp() }));
   });
@@ -131,6 +138,11 @@ describe('events', () => {
     batch.set(doc(db, 'eventSecrets/future'), { secret: SECRET, createdBy: 'com' });
     batch.update(doc(db, 'events/future'), { state: 'CheckInOpen', checkInOpenedAt: serverTimestamp(), checkInClosedAt: null, openedBy: 'com' });
     await assertSucceeds(batch.commit());
+  });
+
+  it('club members can rewrite the session secret but never change it', async () => {
+    await assertSucceeds(setDoc(doc(as('scan'), 'eventSecrets/live'), { secret: SECRET, createdBy: 'scan' }));
+    await assertFails(setDoc(doc(as('com'), 'eventSecrets/live'), { secret: 'b'.repeat(40), createdBy: 'com' }));
   });
 
   it('students cannot read the session secret', async () => {
@@ -488,6 +500,12 @@ describe('users', () => {
     const db = as('alice');
     await assertSucceeds(updateDoc(doc(db, 'users/alice'), { deviceId: 'phone-new', deviceBoundAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db, 'users/alice'), { deviceId: 'phone-newer', deviceBoundAt: serverTimestamp() }));
+  });
+
+  it('the bound time cannot be backdated to skip the cooldown', async () => {
+    const db = as('alice');
+    await assertSucceeds(updateDoc(doc(db, 'users/alice'), { deviceId: 'phone-new', deviceBoundAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'users/alice'), { deviceBoundAt: ts(Date.now() - 48 * HOUR) }));
   });
 
   it('students cannot read other students', async () => {
