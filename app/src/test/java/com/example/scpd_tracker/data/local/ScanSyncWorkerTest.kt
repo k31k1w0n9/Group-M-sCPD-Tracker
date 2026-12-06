@@ -119,7 +119,7 @@ class ScanSyncWorkerTest {
             container.attendance.submitClaim(claim)
         )
         assertEquals(1, container.pendingScanCount())
-        // reconnects and syncs the saved scann
+        // restore connectivity before attempting to sync
         container.network.setForcedOffline(false)
         withTimeout(5000) {
             container.network.isOnline.first { it }
@@ -168,7 +168,7 @@ class ScanSyncWorkerTest {
         val worker = TestListenableWorkerBuilder<ScanSyncWorker>(app)
             .setRunAttemptCount(20)
             .build()
-
+        // stop retrying without deleting the pending scan
         assertEquals(ListenableWorker.Result.success(), worker.doWork())
         assertEquals(1, app.container.pendingScanCount())
     }
