@@ -4,6 +4,9 @@ import {
   statusLabel, store, usingEmulators, userName,
 } from './data.js';
 import {
+  canUndoEntry, effectiveBookingStatus, eventsThisWeek, oldestWaitDays,
+} from './logic.js';
+import {
   badge, dayKey, downloadCsv, esc, fmtDate, fmtDay, fmtNum, fmtTime, fmtWhen, icon, initials, signed,
 } from './ui.js';
 
@@ -65,18 +68,21 @@ export function topbar() {
   const crumbs = ui.page === 'overview'
     ? '<span class="here">Overview</span>'
     : `<span class="eyebrow">${ui.page === 'changes' ? 'Audit' : 'Database'}</span><span class="slash">/</span><span class="here">${esc(LABELS[ui.page])}</span>`;
-  const synced = store.syncedAt
-    ? `<span class="badge teal">${icon('cloud_done', 12)}Synced ${fmtTime(store.syncedAt.getTime())}</span>`
-    : `<span class="badge grey">${icon('cloud_sync', 12)}Connecting</span>`;
+  const synced = !store.online
+    ? `<span class="badge red">${icon('cloud_off', 12)}Offline</span>`
+    : store.syncedAt
+      ? `<span class="badge teal">${icon('cloud_done', 12)}Synced ${fmtTime(store.syncedAt.getTime())}</span>`
+      : `<span class="badge grey">${icon('cloud_sync', 12)}Connecting</span>`;
+  const listOpen = Boolean(ui.searchOpen && ui.search.trim());
   return `
     <div class="crumbs">${crumbs}</div>
     <div class="tools">
       <div class="global-search">
         <label class="search-box">${icon('search')}
-          <input id="gsearch" type="search" autocomplete="off" placeholder="Search any record, ID or reference" value="${esc(ui.search)}" aria-label="Search any record" />
+          <input id="gsearch" type="search" autocomplete="off" placeholder="Search any record, ID or reference" value="${esc(ui.search)}" aria-label="Search any record" role="combobox" aria-expanded="${listOpen}" aria-controls="gsearch-list" aria-autocomplete="list" />
           <span class="kbd">/</span>
         </label>
-        ${ui.searchOpen && ui.search.trim() ? searchResults() : ''}
+        ${listOpen ? searchResults() : ''}
       </div>
       ${usingEmulators ? '<span class="badge grey">Emulators</span>' : ''}
       ${synced}
@@ -88,15 +94,15 @@ function searchResults() {
   const q = ui.search.trim().toLowerCase();
   const hits = [];
   const add = (page, id, title, meta, text) => { if (hits.length < 8 && text.toLowerCase().includes(q)) hits.push({ page, id, title, meta }); };
-  for (const e of store.events.values()) add('events', e.id, e.title, `Event · ${e.id} · ${e.clubName}`, `${e.id} ${e.title} ${e.clubName}`);
+  for (const e of store.events.values()) if (e.reviewStatus !== 'Draft') add('events', e.id, e.title, `Event · ${e.id} · ${e.clubName}`, `${e.id} ${e.title} ${e.clubName}`);
   for (const u of store.users.values()) add('users', u.id, u.displayName, `User · ${u.studentId ?? 'staff'} · ${u.email ?? ''}`, `${u.id} ${u.displayName} ${u.email} ${u.studentId}`);
   for (const c of store.clubs.values()) add('clubs', c.id, c.name, `Club · ${c.id}`, `${c.id} ${c.name}`);
   for (const r of store.attendance.values()) add('attendance', r.id, userName(r.userId), `Attendance · ${r.id}`, r.id);
   for (const b of store.bookings.values()) add('bookings', b.id, b.name ?? userName(b.userId), `Booking · ${b.id}`, b.id);
   for (const l of store.ledger.values()) add('ledger', l.id, `${signed(l.points)} · ${userName(l.userId)}`, `Ledger · ${l.id}`, l.id);
   for (const a of store.audit) add('changes', a.id, `${a.label} · ${a.to ?? ''}`, `Change log · ${a.path}`, `${a.id} ${a.path}`);
-  return `<div class="search-results" role="listbox">${hits.length
-    ? hits.map((h) => `<a href="#/${h.page}/${encodeURIComponent(h.id)}" data-act="close-search"><span class="t">${esc(h.title)}</span><span class="m">${esc(h.meta)}</span></a>`).join('')
+  return `<div id="gsearch-list" class="search-results" role="listbox">${hits.length
+    ? hits.map((h) => `<a role="option" href="#/${h.page}/${encodeURIComponent(h.id)}" data-act="close-search"><span class="t">${esc(h.title)}</span><span class="m">${esc(h.meta)}</span></a>`).join('')
     : '<div class="none">No record matches.</div>'}</div>`;
 }
 
@@ -150,10 +156,13 @@ const eventStatusBadge = (e) => badge(statusLabel(e.reviewStatus));
 
 function stagesCopy(r) {
   const e = eventOf(r.eventId);
+  const rev = reversalOf(r.eventId, r.userId);
   const total = e?.attendanceMode === 'ArrivalAndCheckpoint' ? 2 : 1;
   const done = (r.arrival ? 1 : 0) + (r.checkpoint ? 1 : 0);
-  const meta = r.rejectReason ? `Invalidated: ${r.rejectReason}` : r.flagged ? r.flagged
-    : r.arrival && r.checkpoint ? 'Arrival, checkpoint' : r.arrival ? 'Arrival only' : r.checkpoint ? 'Checkpoint only' : '-';
+  const meta = r.rejectReason ? `Invalidated: ${r.rejectReason}`
+    : rev ? `Points revoked: ${rev.reason ?? 'revoked in ledger'}`
+      : r.flagged ? r.flagged
+        : r.arrival && r.checkpoint ? 'Arrival, checkpoint' : r.arrival ? 'Arrival only' : r.checkpoint ? 'Checkpoint only' : '-';
   return { title: `${done} of ${total} stage${total > 1 ? 's' : ''}`, meta };
 }
 function methodOf(r) {
@@ -167,10 +176,12 @@ function attendancePoints(r) {
   return awardOf(r.eventId, r.userId)?.points ?? 0;
 }
 
+const bookingStatus = (b) => effectiveBookingStatus(b, eventOf(b.eventId), store.attendance.get(`${b.eventId}_${b.userId}`));
 function bookingStatusLabel(s) { return { booked: 'Booked', cancelled: 'Cancelled', no_show: 'No-show', waitlisted: 'Waitlisted' }[s] ?? s; }
 function bookingOutcome(b) {
-  if (b.status === 'cancelled') return { text: 'Cancelled' };
-  if (b.status === 'waitlisted') return { text: 'On the waitlist' };
+  const s = bookingStatus(b);
+  if (s === 'cancelled') return { text: eventOf(b.eventId)?.state === 'Cancelled' ? 'Event cancelled' : 'Cancelled' };
+  if (s === 'waitlisted') return { text: 'On the waitlist' };
   const rec = store.attendance.get(`${b.eventId}_${b.userId}`);
   if (rec) return { badge: attendanceStatus(rec), id: rec.id };
   const e = eventOf(b.eventId);
@@ -182,17 +193,8 @@ function bookingOutcome(b) {
 const clubMembers = (clubId) => [...(store.members.get(clubId)?.entries() ?? [])].map(([uid, m]) => ({ uid, ...m }));
 const clubEvents = (clubId) => [...store.events.values()].filter((e) => e.clubId === clubId && e.reviewStatus !== 'Draft');
 
-function seatKey(entry) {
-  const u = entry.undo ?? store.audit.find((a) => a.id === entry.undoes)?.undo;
-  return u?.kind === 'member' ? `${u.clubId}|${u.uid}` : null;
-}
 /** Only the newest change to a club seat can be undone, and only once. */
-export function canUndo(entry) {
-  if (entry.undo?.kind !== 'member') return false;
-  const key = seatKey(entry);
-  const newest = store.audit.find((a) => seatKey(a) === key);
-  return newest?.id === entry.id;
-}
+export const canUndo = (entry) => canUndoEntry(entry, store.audit);
 
 // ---- B1 Overview ------------------------------------------------------------------------------
 
@@ -200,15 +202,15 @@ function overview() {
   const now = Date.now();
   const pending = pendingEvents();
   const flags = openFlags();
-  const oldest = pending[0] ? Math.max(0, Math.floor((now - ms(pending[0].submittedAt)) / DAY)) : null;
+  const oldest = oldestWaitDays(pending, now);
   const [wStart, wEnd] = weekBounds(now);
-  const thisWeek = [...store.events.values()].filter((e) => ['Approved', 'PendingReview'].includes(e.reviewStatus)
-    && ms(e.start) >= wStart && ms(e.start) < wEnd);
+  const thisWeek = eventsThisWeek([...store.events.values()], wStart, wEnd);
   const [mStart, mEnd] = monthBounds(now);
   const monthEntries = [...store.ledger.values()].filter((l) => ms(l.createdAt) >= mStart && ms(l.createdAt) < mEnd);
   const awarded = monthEntries.filter((l) => l.points > 0).reduce((s, l) => s + l.points, 0);
   const revoked = monthEntries.filter((l) => l.points < 0).reduce((s, l) => s - l.points, 0);
   const month = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', month: 'short' }).format(now);
+  const submittedEvents = [...store.events.values()].filter((e) => e.reviewStatus !== 'Draft');
 
   const stat = (label, value, foot, todo) => `<div class="card stat">
     <div class="stat-top"><span class="l">${esc(label)}</span>${todo ? badge('To do', 'gold', null) : ''}</div>
@@ -216,11 +218,11 @@ function overview() {
 
   const decisions = [
     ...pending.map((e) => ({
-      title: e.title, go: `#/events/${e.id}`, badge: badge('Pending review'),
+      title: e.title, go: `#/events/${encodeURIComponent(e.id)}`, badge: badge('Pending review'),
       meta: `${e.clubName} · ${fmtDay(ms(e.start))} · ${wasResubmitted(e.id) ? `resubmitted ${fmtDate(ms(e.submittedAt))}` : e.pointsRequested ? `${POINTS_PER_EVENT} pts requested` : 'no points requested'}`,
     })),
     ...flags.map((r) => ({
-      title: `${userName(r.userId)} · ${eventOf(r.eventId)?.title ?? r.eventId}`, go: `#/attendance/${r.id}`, badge: badge('Under review'), meta: r.flagged,
+      title: `${userName(r.userId)} · ${eventOf(r.eventId)?.title ?? r.eventId}`, go: `#/attendance/${encodeURIComponent(r.id)}`, badge: badge('Under review'), meta: r.flagged,
     })),
   ];
   const rows = decisions.map((d, i) => `${i ? '<div class="hairline soft"></div>' : ''}
@@ -229,7 +231,7 @@ function overview() {
       ${d.badge}<a class="btn sm primary" href="${esc(d.go)}">Review</a></div>`).join('');
 
   const collections = [
-    ['events', 'event', 'Events', store.events.size], ['attendance', 'fact_check', 'Attendance', store.attendance.size],
+    ['events', 'event', 'Events', submittedEvents.length], ['attendance', 'fact_check', 'Attendance', store.attendance.size],
     ['users', 'group', 'Users', store.users.size], ['clubs', 'groups', 'Clubs', store.clubs.size],
     ['bookings', 'confirmation_number', 'Bookings', store.bookings.size], ['ledger', 'stars', 'Points ledger', store.ledger.size],
   ].map(([page, ic, label, n]) => `<a class="coll-row" href="#/${page}">${icon(ic)}<span class="n">${label}</span><span class="c">${fmtNum(n)}</span>${icon('chevron_right')}</a>`).join('');
@@ -242,25 +244,25 @@ function overview() {
   return `
     ${pageHeader(`s-CPD office · ${fmtDay(now)}`, 'Overview', 'What needs a decision today, and the state of each collection.', exportBtn('Export report'))}
     <div class="stat-row">
-      ${stat('Pending review', pending.length, oldest === null ? 'Nothing waiting' : `Oldest has waited ${oldest} day${oldest === 1 ? '' : 's'}`, pending.length > 0)}
+      ${stat('Pending review', pending.length, oldest === null ? (pending.length ? 'Waiting for review' : 'Nothing waiting') : `Oldest has waited ${oldest} day${oldest === 1 ? '' : 's'}`, pending.length > 0)}
       ${stat('Flagged attendance', flags.length, flags.length ? 'Points are held until you decide' : 'No flagged records', flags.length > 0)}
       ${stat('Events this week', thisWeek.length, `${thisWeek.filter((e) => e.reviewStatus === 'Approved').length} approved · ${thisWeek.filter((e) => e.reviewStatus === 'PendingReview').length} pending`)}
       ${stat(`Points awarded, ${month}`, fmtNum(awarded), `${fmtNum(revoked)} pts revoked after review`)}
     </div>
     <div class="overview-cols">
       <section class="card decisions">
-        <div class="card-head"><div class="card-title"><span class="eyebrow">Queue</span><span class="t">Needs a decision</span></div>
+        <div class="card-head"><div class="card-title"><span class="eyebrow">Queue</span><h2 class="t">Needs a decision</h2></div>
           ${badge(`${decisions.length} open`, decisions.length ? 'gold' : 'teal', null)}</div>
         <div class="hairline"></div>
         ${rows || '<p class="empty">Nothing to decide. New submissions and flagged check-ins appear here.</p>'}
       </section>
       <div class="side-col">
         <section class="card collections">
-          <div class="card-head"><div class="card-title"><span class="eyebrow">Database</span><span class="t sm">Collections</span></div></div>
+          <div class="card-head"><div class="card-title"><span class="eyebrow">Database</span><h2 class="t sm">Collections</h2></div></div>
           <div class="hairline"></div>${collections}
         </section>
         <section class="card changes">
-          <div class="card-head end"><div class="card-title"><span class="eyebrow">Audit</span><span class="t sm">Recent changes</span></div>
+          <div class="card-head end"><div class="card-title"><span class="eyebrow">Audit</span><h2 class="t sm">Recent changes</h2></div>
             <a class="text-link" href="#/changes">Change log${icon('chevron_right')}</a></div>
           <div class="hairline"></div>
           ${recent || '<p class="small-text">No changes yet. Every decision made here is logged.</p>'}
@@ -278,7 +280,8 @@ function changeLine(a) { return a.from ? `${a.from} → ${a.to}` : (a.to ?? '');
 export function exportOverview() {
   const rows = [
     ['Pending review', pendingEvents().length], ['Flagged attendance', openFlags().length],
-    ['Events', store.events.size], ['Attendance records', store.attendance.size], ['Users', store.users.size],
+    ['Events', [...store.events.values()].filter((e) => e.reviewStatus !== 'Draft').length],
+    ['Attendance records', store.attendance.size], ['Users', store.users.size],
     ['Clubs', store.clubs.size], ['Bookings', store.bookings.size], ['Ledger entries', store.ledger.size],
     ...pendingEvents().map((e) => [`Pending: ${e.title}`, e.id]), ...openFlags().map((r) => [`Flagged: ${userName(r.userId)}`, r.id]),
   ];
@@ -322,6 +325,7 @@ const TABLES = {
   attendance: {
     key: 'attendance', eyebrow: (n) => `Collection · ${fmtNum(n)} records`, title: 'Attendance',
     desc: 'Check flagged scans and correct records. Every correction is logged.', search: 'Search student, ID or event', select: true,
+    rowLabel: (r) => `${userName(r.userId)} (${eventOf(r.eventId)?.title ?? r.eventId})`,
     rows: () => [...store.attendance.values()],
     toggles: [['all', 'All'], ['Under review', 'Under review'], ['Verified', 'Verified'], ['Incomplete', 'Incomplete'], ['Rejected', 'Rejected']]
       .map(([id, label]) => ({ id, label, test: (r) => id === 'all' || attendanceStatus(r) === id })),
@@ -411,8 +415,8 @@ const TABLES = {
     key: 'bookings', eyebrow: (n) => `Collection · ${fmtNum(n)} records`, title: 'Bookings',
     desc: 'Every place a student has booked, with the attendance outcome it led to.', search: 'Search reference, student or event',
     rows: () => [...store.bookings.values()],
-    toggles: [['all', 'All'], ['booked', 'Booked'], ['cancelled', 'Cancelled'], ['no_show', 'No-show']]
-      .map(([id, label]) => ({ id, label, test: (b) => id === 'all' || b.status === id })),
+    toggles: [['all', 'All'], ['booked', 'Booked'], ['waitlisted', 'Waitlisted'], ['cancelled', 'Cancelled'], ['no_show', 'No-show']]
+      .map(([id, label]) => ({ id, label, test: (b) => id === 'all' || bookingStatus(b) === id })),
     sorts: [
       { id: 'newest', label: 'newest first', cmp: (a, b) => ms(b.createdAt) - ms(a.createdAt) },
       { id: 'ref', label: 'reference A-Z', cmp: byText((b) => b.id) },
@@ -421,13 +425,13 @@ const TABLES = {
       { label: 'Booking', w: 150, sort: 'ref', cell: (b) => copy(b.id, fmtWhen(ms(b.createdAt))) },
       { label: 'Student', flex: true, cell: (b) => copy(b.name ?? userName(b.userId), b.studentId ?? '-') },
       { label: 'Event', w: 190, cell: (b) => copy(eventOf(b.eventId)?.title ?? b.eventId, fmtDay(ms(eventOf(b.eventId)?.start))) },
-      { label: 'Booking status', w: 140, cell: (b) => badge(bookingStatusLabel(b.status)) },
+      { label: 'Booking status', w: 140, cell: (b) => badge(bookingStatusLabel(bookingStatus(b))) },
       { label: 'Attendance outcome', w: 200, cell: (b) => { const o = bookingOutcome(b); return o.badge ? badge(o.badge) : text(o.text); } },
       { label: '', w: 70, end: true, cell: (b) => go('bookings', b.id, 'View') },
     ],
     text: (b) => `${b.id} ${b.name} ${b.studentId} ${eventOf(b.eventId)?.title ?? ''}`, date: (b) => ms(b.createdAt), club: (b) => b.clubId,
     csv: [['Reference', (b) => b.id], ['Student', (b) => b.name], ['Student ID', (b) => b.studentId], ['Event', (b) => eventOf(b.eventId)?.title ?? b.eventId],
-      ['Status', (b) => bookingStatusLabel(b.status)], ['Outcome', (b) => { const o = bookingOutcome(b); return o.badge ?? o.text; }]],
+      ['Status', (b) => bookingStatusLabel(bookingStatus(b))], ['Outcome', (b) => { const o = bookingOutcome(b); return o.badge ?? o.text; }]],
   },
   ledger: {
     key: 'ledger', eyebrow: (n) => `Collection · ${fmtNum(n)} entries`, title: 'Points ledger',
@@ -536,16 +540,17 @@ function tablePage(cfg) {
 
   const cellStyle = (c) => (c.flex ? '' : `width:${c.w}px;`) + (c.gap ? `gap:${c.gap}px;` : '');
   const selectCell = (r) => (cfg.select
-    ? `<div class="cell" style="width:20px"><button class="check" data-act="select" data-id="${esc(r.id)}" aria-label="Select row" aria-pressed="${st.selected.has(r.id)}">${icon(st.selected.has(r.id) ? 'check_box' : 'check_box_outline_blank', 18)}</button></div>` : '');
+    ? `<div class="cell" role="cell" style="width:20px"><button class="check" data-act="select" data-id="${esc(r.id)}" aria-label="Select ${esc(cfg.rowLabel ? cfg.rowLabel(r) : r.id)}" aria-pressed="${st.selected.has(r.id)}">${icon(st.selected.has(r.id) ? 'check_box' : 'check_box_outline_blank', 18)}</button></div>` : '');
   const allOnPage = shown.length > 0 && shown.every((r) => st.selected.has(r.id));
-  const head = `<div class="trow head" role="row">
-    ${cfg.select ? `<div class="cell" style="width:20px"><button class="check" data-act="select-page" aria-label="Select this page">${icon(allOnPage ? 'check_box' : 'check_box_outline_blank', 18)}</button></div>` : ''}
-    ${cfg.columns.map((c) => `<div class="cell${c.flex ? ' flex' : ''}${c.end ? ' end' : ''}" style="${c.flex ? '' : `width:${c.w}px`}" role="columnheader">
+  const sortState = (c) => (!c.sort ? '' : sort.id !== c.sort ? ' aria-sort="none"' : ` aria-sort="${st.dir < 0 ? 'descending' : 'ascending'}"`);
+  const head = `<div role="rowgroup"><div class="trow head" role="row">
+    ${cfg.select ? `<div class="cell" role="columnheader" style="width:20px"><button class="check" data-act="select-page" aria-label="Select this page" aria-pressed="${allOnPage}">${icon(allOnPage ? 'check_box' : 'check_box_outline_blank', 18)}</button></div>` : ''}
+    ${cfg.columns.map((c) => `<div class="cell${c.flex ? ' flex' : ''}${c.end ? ' end' : ''}" style="${c.flex ? '' : `width:${c.w}px`}" role="columnheader"${sortState(c)}>
       ${c.sort ? `<button class="hcell" data-act="sort" data-id="${c.sort}">${esc(c.label)}${icon('unfold_more', 14)}</button>` : `<span class="hcell">${esc(c.label)}</span>`}</div>`).join('')}
-  </div>`;
-  const body = shown.map((r) => `<div class="trow${r.id === highlight ? ' sel' : ''}" role="row">${selectCell(r)}
-    ${cfg.columns.map((c) => `<div class="cell${c.flex ? ' flex' : ''}${c.end ? ' end' : ''}" style="${cellStyle(c)}">${c.cell(r)}</div>`).join('')}</div>`).join('')
-    || `<div class="table-empty">${all.length ? 'No records match these filters.' : 'No records yet.'}</div>`;
+  </div></div>`;
+  const body = `<div role="rowgroup">${shown.map((r) => `<div class="trow${r.id === highlight ? ' sel' : ''}" role="row">${selectCell(r)}
+    ${cfg.columns.map((c) => `<div class="cell${c.flex ? ' flex' : ''}${c.end ? ' end' : ''}" role="cell" style="${cellStyle(c)}">${c.cell(r)}</div>`).join('')}</div>`).join('')
+    || `<div class="table-empty">${all.length ? 'No records match these filters.' : 'No records yet.'}</div>`}</div>`;
 
   const clubOptions = [...store.clubs.values()].sort(byText((c) => c.name))
     .map((c) => `<option value="${esc(c.id)}"${st.club === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -568,12 +573,14 @@ function tablePage(cfg) {
         <div class="toolbar-left">
           <label class="search-box table-search">${icon('search')}
             <input id="q-${cfg.key}" type="search" autocomplete="off" placeholder="${esc(cfg.search)}" value="${esc(st.q)}" aria-label="${esc(cfg.search)}" /></label>
-          <button class="btn secondary" data-act="filters" aria-expanded="${st.filtersOpen}">${icon('filter_list')}Filters${activeFilters ? ` · ${activeFilters}` : ''}</button>
-          ${filters}
+          <div class="filters-wrap">
+            <button class="btn secondary" data-act="filters" aria-expanded="${st.filtersOpen}">${icon('filter_list')}Filters${activeFilters ? ` · ${activeFilters}` : ''}</button>
+            ${filters}
+          </div>
         </div>
         <button class="sort-btn" data-act="sort-cycle">Sorted by: ${esc(sort.label)}${st.dir < 0 ? ' (reversed)' : ''}${icon('swap_vert')}</button>
       </div>
-      <div role="table" aria-label="${esc(cfg.title)}">${head}${body}</div>
+      <div class="table-scroll"><div role="table" aria-label="${esc(cfg.title)}">${head}${body}</div></div>
       <div class="tfoot"><span>Showing ${first}-${first ? first + shown.length - 1 : 0} of ${fmtNum(rows.length)}${selectedNote}</span>
         <div class="pager">${pager(st.page, pages)}</div></div>
     </section>`;
@@ -586,8 +593,8 @@ const pair = (a, b) => `<div class="field-pair">${a}${b ?? '<div class="rfield">
 
 function drawer(eyebrow, title, body, foot = '') {
   return `<div class="scrim" data-act="close"></div>
-    <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="drawer-head"><div class="drawer-title"><span class="eyebrow">${esc(eyebrow)}</span><span class="t">${esc(title)}</span></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-heading">
+      <div class="drawer-head"><div class="drawer-title"><span class="eyebrow">${esc(eyebrow)}</span><h2 id="drawer-heading" class="t" tabindex="-1">${esc(title)}</h2></div>
         <button class="round-btn sm" data-act="close" aria-label="Close">${icon('close', 18)}</button></div>
       <div class="drawer-body">${body}</div>
       ${foot ? `<div class="drawer-foot">${foot}</div>` : ''}
@@ -614,13 +621,14 @@ function eventDrawer(e) {
     ${pair(rf('Points requested', e.pointsRequested ? `${POINTS_PER_EVENT} pts` : 'No points'), rf('Attendance check', e.attendanceMode === 'ArrivalAndCheckpoint' ? 'Arrival and checkpoint' : 'Arrival only'))}
     ${pair(rf('Tags', (e.tags ?? []).join(', ') || '-'), rf('Organiser contact', e.organiserContact))}
     ${e.pointsJustification ? rf('Why it earns points', e.pointsJustification) : ''}
+    ${e.cancelReason ? rf('Cancel reason', e.cancelReason) : ''}
     <p class="small-text">Submitted by ${esc(by?.displayName ?? e.createdBy ?? 'the club')}${by?.email ? ` (${esc(by.email)})` : ''}${e.submittedAt ? ` on ${esc(fmtDate(ms(e.submittedAt)))}, ${esc(fmtTime(ms(e.submittedAt)))}` : ''}.</p>
     <div class="hairline"></div>
     <span class="eyebrow">Attachments</span>
     <div style="display:flex;flex-direction:column;gap:6px">${attachments}</div>
     ${pending ? `<div class="form-field"><label class="label" for="feedback">Feedback to the club</label>
-      <textarea id="feedback" class="textarea" data-bind maxlength="1000" placeholder="Explain what must change before resubmission">${val('feedback')}</textarea>
-      <p class="helper${error ? ' error' : ''}">${esc(error ?? 'Required to request changes or reject. Optional when approving.')}</p></div>`
+      <textarea id="feedback" class="textarea" data-bind maxlength="1000" aria-describedby="feedback-help"${error ? ' aria-invalid="true"' : ''} placeholder="Explain what must change before resubmission">${val('feedback')}</textarea>
+      <p id="feedback-help" class="helper${error ? ' error' : ''}"${error ? ' role="alert"' : ''}>${esc(error ?? 'Required to request changes or reject. Optional when approving.')}</p></div>`
       : e.reviewComment ? `<div class="form-field"><span class="label">Feedback sent to the club</span><p class="body-text">${esc(e.reviewComment)}</p></div>` : ''}`;
   const foot = pending ? `
     <div class="lock-hint">${icon('lock', 14)}Approving locks the event details and opens booking.</div>
@@ -653,7 +661,7 @@ function attendanceDrawer(r) {
     ${pair(stageLine('Arrival', r.arrival), e?.attendanceMode === 'ArrivalAndCheckpoint' ? stageLine('Checkpoint', r.checkpoint) : rf('Checkpoint', 'Not needed'))}
     ${pair(rf('Phone', r.deviceId), rf('Points', reversal ? `${signed(award?.points ?? 0)} then ${signed(reversal.points)}` : award ? `${signed(award.points)} paid` : 'None paid'))}
     ${r.flagged ? rf('Why it was flagged', r.flagged) : ''}
-    ${r.rejectReason ? rf('Rejected by the office', r.rejectReason) : ''}
+    ${r.rejectReason ? rf('Rejected by the office', r.rejectReason) : reversal ? rf('Points revoked', reversal.reason ?? 'Revoked in ledger') : ''}
     <p class="small-text">attendance / ${esc(r.id)}</p>`;
   const foot = status === 'Rejected' ? '' : status === 'Under review'
     ? `<button class="btn primary full" data-act="open-reject" data-id="${esc(r.id)}">${icon('gavel')}Decide</button>`
@@ -735,8 +743,9 @@ function bookingDrawer(b) {
   if (!b) return missing('Booking');
   const e = eventOf(b.eventId);
   const o = bookingOutcome(b);
+  const status = bookingStatus(b);
   const body = `
-    <div class="row-gap">${badge(bookingStatusLabel(b.status))}${o.badge ? badge(o.badge) : ''}</div>
+    <div class="row-gap">${badge(bookingStatusLabel(status))}${o.badge ? badge(o.badge) : ''}</div>
     <p class="big-title">${esc(b.name ?? userName(b.userId))}</p>
     <p class="body-text">${esc(e?.title ?? b.eventId)} · ${esc(fmtDay(ms(e?.start)))}</p>
     <div class="hairline"></div>
@@ -784,9 +793,9 @@ function auditDrawer(a) {
 
 function dialog({ tile = 'warning', neutral = false, eyebrow, title, context, body, actions }) {
   return `<div class="scrim" data-act="close-dialog"></div>
-    <div class="dialog-wrap"><div class="dialog" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="dialog-wrap"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-heading">
       <div class="dialog-head"><div class="warn-tile${neutral ? ' neutral' : ''}">${icon(tile, 20)}</div>
-        <div class="dialog-title"><span class="eyebrow">${esc(eyebrow)}</span><span class="t">${esc(title)}</span>${context ? `<span class="m">${esc(context)}</span>` : ''}</div>
+        <div class="dialog-title"><span class="eyebrow">${esc(eyebrow)}</span><h2 id="dialog-heading" class="t" tabindex="-1">${esc(title)}</h2>${context ? `<span class="m">${esc(context)}</span>` : ''}</div>
         <button class="round-btn sm" data-act="close-dialog" aria-label="Close">${icon('close', 18)}</button></div>
       <div class="dialog-body">${body}</div>
       <div class="dialog-actions">${actions}</div>
@@ -796,8 +805,8 @@ const evRow = (ic, t) => `<div class="ev-row">${icon(ic)}<span>${esc(t)}</span><
 const reasonField = (label, helper) => {
   const error = ui.form.dialogError;
   return `<div class="form-field"><label class="label" for="reason">${esc(label)}</label>
-    <textarea id="reason" class="textarea tall" data-bind maxlength="300" placeholder="Write the reason the student will see">${val('reason')}</textarea>
-    <p class="helper${error ? ' error' : ''}">${esc(error ?? helper)}</p></div>`;
+    <textarea id="reason" class="textarea tall" data-bind maxlength="300" aria-describedby="reason-help"${error ? ' aria-invalid="true"' : ''} placeholder="Write the reason the student will see">${val('reason')}</textarea>
+    <p id="reason-help" class="helper${error ? ' error' : ''}"${error ? ' role="alert"' : ''}>${esc(error ?? helper)}</p></div>`;
 };
 
 function rejectDialog(r) {
@@ -858,7 +867,7 @@ function addClubDialog() {
     <div class="form-field"><label class="label" for="club-id">Club ID</label><input id="club-id" class="input" data-bind maxlength="40" value="${val('club-id')}" placeholder="chess-club" />
       <p class="helper">Lower-case letters, digits and dashes. It can't be changed later.</p></div>
     <div class="form-field"><label class="label" for="club-contact">Contact email</label><input id="club-contact" class="input" data-bind maxlength="120" value="${val('club-contact')}" placeholder="chess@nottingham.edu.my" /></div>
-    ${error ? `<p class="helper error">${esc(error)}</p>` : ''}
+    ${error ? `<p id="club-help" class="helper error" role="alert">${esc(error)}</p>` : ''}
     <p class="small-text">Add committee accounts from the club after it is created.</p>`;
   return dialog({
     tile: 'groups', neutral: true, eyebrow: 'Clubs', title: 'Add a club', body,

@@ -44,8 +44,24 @@ The web app "s-CPD office console" is registered on `scpd-tracker`, and its rule
 3. Sign in with an office account: one that has a document in `admins/{uid}` on the live project.
 
 Firebase Hosting is free on Spark. To host it, add to `firebase/firebase.json`:
-`"hosting": { "public": "../console/dist", "ignore": ["**/.*"], "rewrites": [{ "source": "**", "destination": "/index.html" }] }`,
+```json
+"hosting": {
+  "public": "../console/dist",
+  "ignore": ["**/.*"],
+  "rewrites": [{ "source": "**", "destination": "/index.html" }],
+  "headers": [{
+    "source": "**",
+    "headers": [
+      { "key": "X-Frame-Options", "value": "DENY" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "Referrer-Policy", "value": "no-referrer" }
+    ]
+  }]
+}
+```
 then `npm run build` here and `npx firebase deploy --only hosting --project scpd-tracker`. Ask Keiki before deploying.
+
+Run `npm test` here to verify the console's unit tests.
 
 ## Limits (by design, not worked around)
 

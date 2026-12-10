@@ -8,6 +8,9 @@ import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, doc, getDoc, getFirestore, onSnapshot, runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
+import { attendanceStatus as deriveAttendanceStatus, ms } from './logic.js';
+
+export { ms };
 
 const env = import.meta.env;
 // `npm run dev` is vite --mode emulator: the local emulators' demo project, which needs no real keys.
@@ -45,25 +48,65 @@ export const ROLES = ['owner', 'committee', 'scanner'];
 // ---- Session ----------------------------------------------------------------------------------
 
 export const session = { user: null, name: 's-CPD office', denied: null };
+let authInFlight = false;
+let sessionListener = null;
 
-/** Signs in, then checks admins/{uid}. Anyone else is signed straight out: the rules would refuse them anyway. */
-export async function signIn(email, password) {
-  const cred = await signInWithEmailAndPassword(auth, email, password);
-  const admin = await getDoc(doc(db, 'admins', cred.user.uid)).catch(() => null);
-  if (!admin?.exists()) {
-    await signOut(auth);
-    throw new Error('This account is not an s-CPD office account.');
+async function verifyAdminDoc(uid) {
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    return snap.exists() ? { ok: true, data: snap.data() } : { ok: false, reason: 'denied' };
+  } catch (e) {
+    return e?.code === 'permission-denied' ? { ok: false, reason: 'denied' } : { ok: false, reason: 'network', error: e };
   }
 }
-export const signOutNow = () => signOut(auth);
+
+/** Signs in, then checks admins/{uid}. Non-admins are signed out; network errors do not claim account denial. */
+export async function signIn(email, password) {
+  authInFlight = true;
+  session.denied = null;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    const res = await verifyAdminDoc(cred.user.uid);
+    if (!res.ok) {
+      await signOut(auth);
+      if (res.reason === 'denied') {
+        session.denied = 'This account is not an s-CPD office account.';
+        throw new Error(session.denied);
+      }
+      throw new Error('Could not reach Firebase to verify office access. Check your connection and try again.');
+    }
+    session.user = cred.user;
+    session.name = res.data.name || cred.user.email;
+  } finally {
+    authInFlight = false;
+    sessionListener?.(session.user);
+  }
+}
+export const signOutNow = () => {
+  session.denied = null;
+  return signOut(auth);
+};
 
 export function watchSession(onUser) {
+  sessionListener = onUser;
   return onAuthStateChanged(auth, async (user) => {
+    if (authInFlight) return;
     if (!user) { session.user = null; onUser(null); return; }
-    const admin = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
-    if (!admin?.exists()) { await signOut(auth); return; }
+    const res = await verifyAdminDoc(user.uid);
+    if (!res.ok) {
+      if (res.reason === 'denied') {
+        session.denied = 'This account is not an s-CPD office account.';
+        await signOut(auth);
+      } else {
+        session.denied = 'Could not reach Firebase to verify office access. Check your connection and reload.';
+      }
+      session.user = null;
+      onUser(null);
+      return;
+    }
     session.user = user;
-    session.name = admin.data().name || user.email;
+    session.name = res.data.name || user.email;
+    session.denied = null;
     onUser(user);
   });
 }
@@ -73,6 +116,7 @@ export function watchSession(onUser) {
 export const store = {
   events: new Map(), attendance: new Map(), bookings: new Map(), users: new Map(), ledger: new Map(),
   clubs: new Map(), members: new Map(), admins: new Set(), audit: [], syncedAt: null, error: null,
+  online: typeof navigator !== 'undefined' ? navigator.onLine : true,
 };
 const changeListeners = new Set();
 let scheduled = false;
@@ -82,9 +126,10 @@ function emit() {
   scheduled = true;
   requestAnimationFrame(() => { scheduled = false; changeListeners.forEach((fn) => fn()); });
 }
+export function setOnline(value) { store.online = Boolean(value); emit(); }
 
 const toMap = (snap) => new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
-function synced(snap) { if (!snap.metadata.fromCache) store.syncedAt = new Date(); }
+function synced(snap) { if (!snap.metadata.fromCache) { store.syncedAt = new Date(); store.error = null; } }
 function failed(e) { store.error = e.code === 'permission-denied' ? 'The rules refused a read. Is this an office account?' : e.message; emit(); }
 
 let unsubs = [];
@@ -125,21 +170,15 @@ export function stopListening() {
 
 // ---- Derived facts ----------------------------------------------------------------------------
 
-export const ms = (t) => (t?.toMillis ? t.toMillis() : t instanceof Date ? t.getTime() : typeof t === 'number' ? t : 0);
 export const userName = (uid) => store.users.get(uid)?.displayName || uid || '-';
 export const clubName = (id) => store.clubs.get(id)?.name || [...store.events.values()].find((e) => e.clubId === id)?.clubName || id || '-';
 export const awardOf = (eventId, uid) => store.ledger.get(`${eventId}_${uid}_award`) ?? null;
 export const reversalOf = (eventId, uid) => store.ledger.get(`${eventId}_${uid}_reversal`) ?? null;
 
-/** Under review, Rejected, Verified or Incomplete, the same reading of a record as the app's history screen. */
+/** Under review, Rejected, Verified or Incomplete, aligned with the app and ledger reversals. */
 export function attendanceStatus(rec) {
   if (!rec) return null;
-  if (rec.rejectReason) return 'Rejected';
-  if (rec.flagged) return 'Under review';
-  const e = store.events.get(rec.eventId);
-  const needsCheckpoint = e?.attendanceMode === 'ArrivalAndCheckpoint';
-  if (rec.arrival && (!needsCheckpoint || rec.checkpoint)) return 'Verified';
-  return 'Incomplete';
+  return deriveAttendanceStatus(rec, store.events.get(rec.eventId), reversalOf(rec.eventId, rec.userId));
 }
 
 /** The clubs where this user holds a seat, from clubs/{id}/members (what the rules check). */
@@ -286,12 +325,13 @@ export async function setMembership(clubId, uid, role, positionText, reasonText)
     need(user.exists(), 'This user has no profile yet. They need to sign in to the app once.');
     const before = member.exists() ? member.data() : null;
     need(!before || before.role !== role || (before.position ?? '') !== position, 'Nothing to change.');
-    tx.set(memberRef, { role, position, email: user.data().email ?? null, addedBy: before?.addedBy ?? session.user.uid });
+    const nextSeat = { role, position, email: user.data().email ?? null, addedBy: before?.addedBy ?? session.user.uid };
+    tx.set(memberRef, nextSeat);
     tx.update(userRef, { clubIds: arrayUnion(clubId) });
     audit(tx, {
       area: 'users', path: `users/${uid}`, label: user.data().displayName ?? uid, from: seatLabel(uid, clubId, before), to: roleName(role),
       detail: `Club: ${club.data().name}${position ? ` · ${position}` : ''}`, reason: clean(reasonText) || null,
-      undo: { kind: 'member', clubId, uid, before },
+      undo: { kind: 'member', clubId, uid, before, after: nextSeat },
     });
   });
 }
@@ -307,12 +347,12 @@ export async function removeMembership(clubId, uid, reasonText) {
     audit(tx, {
       area: 'users', path: `users/${uid}`, label: user.data()?.displayName ?? uid, from: roleName(member.data().role),
       to: seatLabel(uid, clubId, null), detail: `Removed from ${club.data()?.name ?? clubId}`, reason: clean(reasonText) || null,
-      undo: { kind: 'member', clubId, uid, before: member.data() },
+      undo: { kind: 'member', clubId, uid, before: member.data(), after: null },
     });
   });
 }
 
-/** Puts a membership back the way it was before a logged change. Only the newest change to a seat can be undone. */
+/** Puts a membership back the way it was before a logged change. Checks current Firestore state inside the transaction. */
 export async function undoChange(entryId) {
   const entry = store.audit.find((a) => a.id === entryId);
   need(entry?.undo?.kind === 'member', 'This change cannot be undone here.');
@@ -321,7 +361,15 @@ export async function undoChange(entryId) {
   const memberRef = doc(db, 'clubs', clubId, 'members', uid);
   const userRef = doc(db, 'users', uid);
   await runTransaction(db, async (tx) => {
-    const user = await tx.get(userRef);
+    const [currentMember, user] = [await tx.get(memberRef), await tx.get(userRef)];
+    if ('after' in entry.undo) {
+      const expected = entry.undo.after;
+      const cur = currentMember.exists() ? currentMember.data() : null;
+      const same = expected === null
+        ? cur === null
+        : cur !== null && cur.role === expected.role && (cur.position ?? '') === (expected.position ?? '');
+      need(same, 'This club seat has changed since that log entry. Refresh before undoing.');
+    }
     if (before) {
       tx.set(memberRef, before);
       if (user.exists()) tx.update(userRef, { clubIds: arrayUnion(clubId) });

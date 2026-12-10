@@ -1,8 +1,8 @@
 // Entry point: sign-in gate, hash routing, one render() for the whole page, and click/input wiring.
 import {
   addClub, attendanceStatus, clearFlag, configProblem, rejectAttendance, removeMembership, reviewEvent, revokePoints,
-  setMembership, signIn, signOutNow, startListening, stopListening, store, onStoreChange, undoChange, usingEmulators,
-  watchSession,
+  session, setMembership, setOnline, signIn, signOutNow, startListening, stopListening, store, onStoreChange, undoChange,
+  usingEmulators, watchSession,
 } from './data.js';
 import { esc, icon } from './ui.js';
 import {
@@ -15,34 +15,70 @@ let signedIn = false;
 let signInError = null;
 let signingIn = false;
 let lastEmail = usingEmulators ? 'office@scpd.example' : '';
+let lastOverlay = null;
+let returnFocusSelector = null;
+let pendingRender = false;
+
+function captureFocusTarget(el) {
+  const trigger = el?.closest?.('a[href], button[data-act]');
+  if (!trigger) return;
+  if (trigger.tagName === 'A') {
+    const href = trigger.getAttribute('href');
+    if (href) returnFocusSelector = `a[href="${CSS.escape(href)}"]`;
+  } else if (trigger.dataset.act) {
+    const idPart = trigger.dataset.id ? `[data-id="${CSS.escape(trigger.dataset.id)}"]` : '';
+    returnFocusSelector = `button[data-act="${CSS.escape(trigger.dataset.act)}"]${idPart}`;
+  }
+}
 
 // ---- Rendering --------------------------------------------------------------------------------
 
-function render() {
+function render(fromStore = false) {
   if (configProblem) { root.innerHTML = signInScreen(); return; }
-  if (!signedIn) { root.innerHTML = signInScreen(); return; }
+  if (!signedIn) { lastOverlay = null; root.innerHTML = signInScreen(); return; }
+  if (fromStore && document.activeElement?.tagName === 'SELECT') {
+    pendingRender = true;
+    return;
+  }
+  pendingRender = false;
   // Keep focus, caret and scroll across re-renders: the store re-renders the page whenever Firestore changes.
   const active = document.activeElement;
   const focusId = active?.id || null;
   const caret = focusId && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
   const scrolls = ['.content', '.drawer-body', '.dialog-body'].map((s) => document.querySelector(s)?.scrollTop ?? 0);
+  const nextOverlay = ui.dialog ? `dialog:${ui.dialog.kind}:${ui.dialog.id ?? ''}` : ui.id ? `drawer:${ui.page}:${ui.id}` : null;
+  const hasOverlay = Boolean(nextOverlay);
+  const inertAttr = hasOverlay ? ' inert' : '';
 
   root.innerHTML = `<div class="screen">
-    <aside class="sidebar">${sidebar()}</aside>
-    <div class="main">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <aside class="sidebar"${inertAttr}>${sidebar()}</aside>
+    <div class="main"${inertAttr}>
       <header class="topbar">${topbar()}</header>
-      <main class="content">${store.error ? `<div class="notice" role="alert">${esc(store.error)}</div>` : ''}${pageContent()}</main>
+      <main id="main-content" class="content" tabindex="-1">${store.error ? `<div class="notice" role="alert">${esc(store.error)}</div>` : ''}${pageContent()}</main>
     </div>
     ${overlay()}
     ${toast()}
   </div>`;
 
   ['.content', '.drawer-body', '.dialog-body'].forEach((s, i) => { const el = document.querySelector(s); if (el) el.scrollTop = scrolls[i]; });
-  const el = focusId && document.getElementById(focusId);
-  if (el) {
-    el.focus({ preventScroll: true });
-    if (caret) try { el.setSelectionRange(...caret); } catch { /* selects have no caret */ }
+  if (nextOverlay && nextOverlay !== lastOverlay) {
+    const panel = document.querySelector(ui.dialog ? '.dialog' : '.drawer');
+    const first = panel?.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]):not([aria-label="Close"]), #dialog-heading, #drawer-heading');
+    first?.focus();
+  } else if (lastOverlay && !nextOverlay) {
+    const backEl = (returnFocusSelector && document.querySelector(returnFocusSelector))
+      || document.querySelector('#main-content h1, #main-content');
+    returnFocusSelector = null;
+    backEl?.focus();
+  } else {
+    const el = focusId && document.getElementById(focusId);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (caret) try { el.setSelectionRange(...caret); } catch { /* selects have no caret */ }
+    }
   }
+  lastOverlay = nextOverlay;
 }
 
 function signInScreen() {
@@ -60,7 +96,7 @@ function signInScreen() {
       <input id="email" class="input" type="email" autocomplete="username" required value="${esc(lastEmail)}" /></div>
     <div class="form-field"><label class="label" for="password">Password</label>
       <input id="password" class="input" type="password" autocomplete="current-password" required /></div>
-    ${signInError ? `<p class="helper error" role="alert">${esc(signInError)}</p>` : ''}
+    ${(signInError || session.denied) ? `<p class="helper error" role="alert">${esc(signInError || session.denied)}</p>` : ''}
     <button class="btn primary full" type="submit" ${signingIn ? 'disabled' : ''}>${icon('login')}${signingIn ? 'Signing in' : 'Sign in'}</button>
     <p class="notice">Only accounts listed in <b>admins</b> can open the console. ${usingEmulators
     ? 'Connected to the local emulators: the seeded office account is office@scpd.example.'
@@ -202,6 +238,13 @@ const ACTIONS = {
 };
 
 root.addEventListener('click', (ev) => {
+  const link = ev.target.closest('a[href^="#/"]');
+  if (link && link.getAttribute('href').split('/').length >= 3) captureFocusTarget(link);
+  const st = ui.page !== 'overview' ? tableState(ui.page) : null;
+  if (st?.filtersOpen && !ev.target.closest('.filters-wrap')) {
+    st.filtersOpen = false;
+    if (!ev.target.closest('[data-act]')) { render(); return; }
+  }
   const target = ev.target.closest('[data-act]');
   if (!target || target.tagName === 'SELECT') {
     if (ui.searchOpen && !ev.target.closest('.global-search')) { ui.searchOpen = false; render(); }
@@ -209,6 +252,9 @@ root.addEventListener('click', (ev) => {
   }
   const fn = ACTIONS[target.dataset.act];
   if (!fn) return;
+  if (!ui.dialog && !ui.id && ['open-reject', 'open-revoke', 'add-club', 'help'].includes(target.dataset.act)) {
+    captureFocusTarget(target);
+  }
   if (target.tagName === 'BUTTON' || target.classList.contains('scrim')) ev.preventDefault();
   const result = fn(target.dataset);
   if (!(result instanceof Promise)) render();
@@ -227,6 +273,11 @@ root.addEventListener('change', (ev) => {
   if (t.dataset.act === 'filter-club') { st.club = t.value; st.page = 1; render(); return; }
   if (t.dataset.act === 'filter-range') { st.range = t.value; st.page = 1; render(); return; }
   if (t.hasAttribute('data-bind')) ui.form[t.id] = t.value;
+  if (pendingRender && t.tagName === 'SELECT') render();
+});
+
+root.addEventListener('focusout', (ev) => {
+  if (pendingRender && ev.target?.tagName === 'SELECT') setTimeout(() => { if (pendingRender) render(); }, 0);
 });
 
 root.addEventListener('focusin', (ev) => {
@@ -252,10 +303,24 @@ root.addEventListener('submit', async (ev) => {
 
 document.addEventListener('keydown', (ev) => {
   if (!signedIn) return;
+  if (ui.searchOpen && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+    const items = [...document.querySelectorAll('#gsearch-list [role="option"]')];
+    if (items.length) {
+      ev.preventDefault();
+      const idx = items.indexOf(document.activeElement);
+      const next = ev.key === 'ArrowDown'
+        ? items[idx < 0 ? 0 : (idx + 1) % items.length]
+        : idx <= 0 ? document.getElementById('gsearch') : items[idx - 1];
+      next?.focus();
+      return;
+    }
+  }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-  if (ev.key === '/' && !typing) { ev.preventDefault(); document.getElementById('gsearch')?.focus(); return; }
+  if (ev.key === '/' && !typing && !ui.dialog && !ui.id) { ev.preventDefault(); document.getElementById('gsearch')?.focus(); return; }
   if (ev.key !== 'Escape') return;
-  if (ui.searchOpen) { ui.searchOpen = false; document.activeElement?.blur(); render(); return; }
+  if (ui.searchOpen) { ui.searchOpen = false; document.getElementById('gsearch')?.blur(); render(); return; }
+  const st = ui.page !== 'overview' ? tableState(ui.page) : null;
+  if (st?.filtersOpen) { st.filtersOpen = false; render(); return; }
   if (ui.dialog) { ui.dialog = null; render(); return; }
   if (ui.id) back();
 });
@@ -263,7 +328,9 @@ document.addEventListener('keydown', (ev) => {
 // ---- Start ------------------------------------------------------------------------------------
 
 window.addEventListener('hashchange', route);
-onStoreChange(render);
+window.addEventListener('online', () => setOnline(true));
+window.addEventListener('offline', () => setOnline(false));
+onStoreChange(() => render(true));
 if (!configProblem) {
   watchSession((user) => {
     signedIn = !!user;
