@@ -569,8 +569,6 @@ internal fun CommitteeCheckInScreen(
                             Text("${state.checkpointCount} at the checkpoint", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
                         if (state.flaggedCount > 0) TagChip("${state.flaggedCount} flagged for review", colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Flag)
-                        // Dark-blue like the student "Attendance history" button, so the list is easy to find mid-event.
-                        if (state.sessionOpen) PrimaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
                         if (event?.requiresCheckpoint == true) {
                             Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -586,8 +584,15 @@ internal fun CommitteeCheckInScreen(
         BottomActionBar {
             when {
                 state.sessionOpen -> {
-                    if (event?.requiresCheckpoint == true && !event.checkpointOpen && !state.isOffline) PrimaryAction("Open checkpoint", enabled = !state.busy, onClick = onOpenCheckpoint)
-                    SecondaryAction("End check-in", onClick = onEnd)
+                    val canOpenCheckpoint = event?.requiresCheckpoint == true && !event.checkpointOpen && !state.isOffline
+                    if (canOpenCheckpoint) {
+                        PrimaryAction("Open checkpoint", enabled = !state.busy, onClick = onOpenCheckpoint)
+                        SecondaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
+                        SecondaryAction("End check-in", onClick = onEnd)
+                    } else {
+                        PrimaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
+                        SecondaryAction("End check-in", onClick = onEnd)
+                    }
                 }
                 !state.sessionClosed -> PrimaryAction("Start check-in", enabled = !state.busy && !state.isOffline, onClick = onOpen)
                 else -> PrimaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
