@@ -2,9 +2,9 @@
 
 | Group member | Student ID | Part 1 responsibility | Part 2 responsibility |
 |---|---|---|---|
-| Moiz Israr Malik | 20705922 | Requirements and user stories: R1-R6 | _[TODO: confirm]_ My Events screens, dual-role accounts and notifications, own-club points and cancellation fixes, Room and WorkManager tests for offline attendance |
+| Moiz Israr Malik | 20705922 | Requirements and user stories: R1-R6 | _[TODO: confirm]_ My Events screens, dual-role accounts and notifications, own-club points and cancellation fixes, Room and WorkManager tests, live acceptance testing and demo screenshots |
 | Tham Wing Lok | 20611657 | Technical design and diagrams | _[TODO: confirm]_ Settings screen, Under review and Awaiting sync states, as-built architecture and sync diagrams |
-| Wong Cheuk Kei | 20602511 | UI/UX design and wireframes | _[TODO: confirm]_ Student and committee screens, Firebase backend and security rules, release build, documentation |
+| Wong Cheuk Kei | 20602511 | UI/UX design and wireframes | Student and committee screens, Firebase backend and security rules, release build, final UI polish, documentation |
 
 | Deliverable | Link |
 |---|---|
@@ -94,7 +94,7 @@ An account is linked to the first phone it signs in on. Moving it to another pho
 | **Own feature 1** Personalised recommendations | Students choose interests. Home ranks events by those interests and by the student's verified attendance, and says why each one is suggested. | [Section 2](docs/2-requirements-analysis.md#original-features) |
 | **Own feature 2** Weekly attendance streak | Progress counts consecutive weeks with verified attendance, and recalculates when an award is reversed. | [Section 2](docs/2-requirements-analysis.md#original-features) |
 
-**Not delivered, and known limits.** _[TODO: list anything from R1-R6 that is still partial on the final build.]_ The 5-booking limit, the clash check and the no-show pause run on the phone only, because Firestore rules can't run a query. The Create event form lets a club attach a poster and a venue approval file, but the Firebase build doesn't upload them, because Cloud Storage needs a paid plan: published events use built-in poster art. Booking reminders are scheduled on the phone and fire when the app is closed, but alerts about changes made elsewhere (an event cancelled, the checkpoint opening, a waitlist place) appear only while the app is running or when it is next opened, because the free plan has no Cloud Functions to send push messages. Backup codes need a connection, so an offline check-in needs a QR scan.
+**Not delivered, and known limits.** The 5-booking limit, the clash check and the no-show pause run on the phone only, because Firestore rules can't run a query. The Create event form lets a club attach a poster and a venue approval file, but the Firebase build doesn't upload them, because Cloud Storage needs a paid plan: published events use built-in poster art. Booking reminders are scheduled on the phone and fire when the app is closed, but alerts about changes made elsewhere (an event cancelled, the checkpoint opening, a waitlist place) appear only while the app is running or when it is next opened, because the free plan has no Cloud Functions to send push messages. Backup codes need a connection, so an offline check-in needs a QR scan.
 
 
 ## 4. Technical design and implementation
@@ -143,7 +143,9 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 | Requirements review findings from SQA | Each finding answered and fixed | [Section 9](docs/part2/9-sqa-review-response.md) |
 | Our own code and rules review found holes: the phone-switch cooldown could be skipped by backdating it, a club could create a draft with check-in already marked open, and the committee QR screen read the server every second, which would use up the free plan's daily reads | Closed both gaps in the rules with new tests. QR codes are now made from the phone's live copy of the event, so the screen costs no reads per tick | `firebase/test/rules.test.mjs` |
 | A saved scan could be lost in rare cases: a timed-out upload looked saved before the server answered, and a busy or over-quota server was treated as a refusal | The phone waits for the server's answer before it deletes a saved scan, and keeps the scan when the server is only busy | [Offline](#4-technical-design-and-implementation) |
-| _[TODO: add any further technical, design or testing challenges from the final weeks]_ | | |
+| The seeded live workshop expired after 2 hours, so check-in stopped working for markers on later dates | Kept check-in live until the committee taps **End check-in**, and added unit and rules tests (`EventEndTest`, `rules.test.mjs`) | [Demo accounts](#demo-accounts) |
+| On the shorter Pixel 2 (`731 dp`), the entry screen dropped the hero copy and clamped Gilbert to `56 dp` inside a fixed-height `Box`, unlike on Pixel 7a | Removed the `760 dp` portrait cutoff so Pixel 2 and Pixel 7a share the same scrollable entry hero and full `88 dp` Gilbert, verified on both emulators | `ui/auth/AuthScreens.kt` |
+| Emulator camera preview went black after switching student accounts during shared-device testing, and a notification UI test occasionally raced the system shade | Logged the emulator camera issue ([issue #3](https://github.com/k31k1w0n9/Group-M-sCPD-Tracker/issues/3)) while `FirebaseBackendSmokeTest` and rules tests verify shared-device flagging; updated the notification test to wait for the posted notification | [Acceptance testing](docs/part2/acceptance-testing.md) |
 
 
 ## 6. Testing and validation
@@ -166,13 +168,13 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 
 | Check | Last run | Result |
 |---|---|---|
-| Unit tests (`./gradlew testDebugUnitTest`) | 9 December | 197 / 197 pass |
-| Security rules (`npm test`) | 9 December | 58 / 58 pass |
+| Unit tests (`./gradlew testDebugUnitTest`) | 10 December | 197 / 197 pass |
+| Security rules (`npm test`) | 10 December | 58 / 58 pass |
 | Firebase end to end, Pixel 7a, against the local emulators | 6 December | Pass |
 | Firebase end to end, Pixel 2 API 31, against `scpd-tracker` | 3 December | Pass |
 | Permission revoked while the app is closed | 26 November | Pass on Pixel 2 and Pixel 7a ([log](docs/part2/evidence-permission-revoked.txt)) |
-| Signed release APK on Pixel 2 API 31 | 3 December | Signs in and shows the student's points |
-| Instrumented tests (`./gradlew connectedDebugAndroidTest`, 34 tests on the Pixel 2 emulator; the two Firebase classes skip on the default build) | 9 December | 31 / 31 pass, 3 skipped |
+| Signed release APK on Pixel 2 API 31 | 3 December (rebuilt APK launch verified 10 December) | Signs in and shows the student's points |
+| Instrumented tests (`./gradlew connectedDebugAndroidTest`, 34 tests on Pixel 2 API 31 and Pixel 7a; the two Firebase classes skip on the default build) | 10 December | 31 / 31 pass, 3 skipped |
 
 **Difficult conditions.** No network: the offline queue tests and the Firebase offline check-in. Rotation: the end-to-end rotation test and the ViewModel recreation tests. Invalid input: `EventFormValidatorTest`, the backup-code format check and the rules tests for altered or expired codes.
 
@@ -207,5 +209,6 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 - [Firebase CLI](https://github.com/firebase/firebase-tools) (MIT License) and [`@firebase/rules-unit-testing`](https://www.npmjs.com/package/@firebase/rules-unit-testing) (Apache License 2.0) for the rules tests and the seed script.
 - Material Symbols icons: Apache License 2.0.
 - University of Nottingham logo (`university_logo.png`): a trademark of the University of Nottingham, used unaltered for this university coursework, following the [university's logo guidelines](https://www.nottingham.ac.uk/brand/visual/logos.aspx).
-- Gilbert, the app's mascot (`gilbert*.png` and the launcher icon `ic_launcher*.png`): generated by our team with ChatGPT ([prompt and output](https://chatgpt.com/share/6b15ad32-7b04-83ec-a980-45f77c3e2c9d)).
-- _[TODO: source and licence for the campus, interest and poster photos (`campus.jpg`, `home_campus.jpg`, `committee_campus.jpg`, `interest_*.jpg`, `poster_*_photo.jpg`) and the interest icons (`interest_logo_*.png`)]_
+- Gilbert, the app's mascot (`gilbert*.png`, `interest_*.jpg` and the launcher icon `ic_launcher*.png`): generated by our team with ChatGPT ([prompt and output](https://chatgpt.com/share/6b15ad32-7b04-83ec-a980-45f77c3e2c9d)). The miniature hoodie badges (`interest_logo_*.png`) reuse the University of Nottingham logo under the same coursework trademark guideline.
+- Event card poster photos (`poster_featured_photo.jpg`, `poster_ai_photo.jpg`): generated by our team with Google Gemini for the demo events.
+- Campus header photos (`campus.jpg`, `home_campus.jpg`, `committee_campus.jpg`): photograph of the University of Nottingham Malaysia Trent Building, used for this university coursework _[TODO: add source URL if downloaded from nottingham.edu.my]_.

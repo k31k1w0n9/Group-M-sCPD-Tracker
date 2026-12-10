@@ -65,7 +65,7 @@ The project IDs and the release keystore are read from each developer's `~/.grad
 
 ### Testing evidence
 
-The rules and unit tests were re-run on 9 Dec 2026. The live check-in and acceptance rows are Moiz's tests from 7 Dec 2026; the other rows are from 3 Dec 2026.
+The rules and unit tests were re-run on 10 Dec 2026. The live check-in and acceptance rows are Moiz's tests from 7 Dec 2026; the other rows are from 3 Dec 2026.
 
 | Check | How | Result |
 |---|---|---|
