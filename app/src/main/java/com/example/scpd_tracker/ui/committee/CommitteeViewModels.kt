@@ -103,6 +103,8 @@ data class EventFormUiState(
     val cancelError: String? = null,
     /** The saved event, so a read-only event draws the shared Event details layout. */
     val event: Event? = null,
+    /** Counts submits blocked by errors, so the form scrolls to the first invalid field every time. */
+    val invalidSubmits: Int = 0,
 )
 
 /**
@@ -190,7 +192,10 @@ class EventFormViewModel(
 
     fun submit() {
         set(SHOW_ERRORS, "1")
-        if (EventFormValidator.validate(formFrom(fields()), now()).isNotEmpty()) return
+        if (EventFormValidator.validate(formFrom(fields()), now()).isNotEmpty()) {
+            local.value = local.value.copy(invalidSubmits = local.value.invalidSubmits + 1)
+            return
+        }
         persist(submit = true)
     }
 
@@ -357,7 +362,7 @@ data class AttendeesUiState(
     val booked: Int = 0,
     /** Check-in has closed but offline scans may still upload, so a missing stage reads Awaiting sync. */
     val awaitingSync: Boolean = false,
-    /** The upload window has closed: outcomes are final and the summary shows. */
+    /** The upload window has closed: outcomes are final. */
     val isFinal: Boolean = false,
     val outcomes: Map<AttendanceOutcome, Int> = emptyMap(),
 ) {
@@ -402,7 +407,8 @@ class AttendeesViewModel(
             booked = rows.size,
             awaitingSync = closed && inWindow,
             isFinal = isFinal,
-            outcomes = if (isFinal) rows.groupingBy { it.outcome(checkpoint) }.eachCount() else emptyMap(),
+            // Counted live too, so the summary card shows during check-in; final once the upload window closes.
+            outcomes = if (event?.state == EventState.CheckInOpen || closed) rows.groupingBy { it.outcome(checkpoint) }.eachCount() else emptyMap(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AttendeesUiState())
 

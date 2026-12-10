@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 class ReminderScheduleTest {
     private fun local(value: String) = LocalDateTime.parse(value).atZone(ReminderSchedule.zone)
@@ -44,6 +45,34 @@ class ReminderScheduleTest {
     fun quietHoursDisabledKeepsTheRequestedTime() {
         val start = local("2026-11-26T08:30")
         assertEquals(local("2026-11-26T07:30"), ReminderSchedule.reminderAt(start, 1, false))
+    }
+
+    @Test
+    fun customQuietHours_moveRemindersToTheChosenEdges() {
+        val from = LocalTime.of(23, 30)
+        val to = LocalTime.of(6, 0)
+        // 22:00 is fine with 23:30-06:00, though it was quiet with the default 22:00-08:00.
+        assertEquals(local("2026-11-26T22:00"), ReminderSchedule.reminderAt(local("2026-11-26T23:00"), 1, true, from, to))
+        // 06:00 is before a 07:00 start and closer than 23:29 the night before.
+        assertEquals(local("2026-11-27T06:00"), ReminderSchedule.reminderAt(local("2026-11-27T07:00"), 1, true, from, to))
+        assertEquals(local("2026-11-26T23:29"), ReminderSchedule.reminderAt(local("2026-11-27T01:00"), 1, true, from, to))
+    }
+
+    @Test
+    fun daytimeQuietHours_doNotCrossMidnight() {
+        val from = LocalTime.of(13, 0)
+        val to = LocalTime.of(15, 0)
+        assertTrue(ReminderSchedule.inQuietHours(local("2026-11-26T14:00"), from, to))
+        assertFalse(ReminderSchedule.inQuietHours(local("2026-11-26T23:00"), from, to))
+        assertEquals(local("2026-11-26T15:00"), ReminderSchedule.reminderAt(local("2026-11-26T16:00"), 2, true, from, to))
+        assertEquals(local("2026-11-26T15:00"), ReminderSchedule.quietEndsAfter(local("2026-11-26T14:00"), from, to))
+    }
+
+    @Test
+    fun equalStartAndEnd_meansNoQuietHours() {
+        val t = LocalTime.of(22, 0)
+        assertFalse(ReminderSchedule.inQuietHours(local("2026-11-26T22:30"), t, t))
+        assertEquals(local("2026-11-26T22:00"), ReminderSchedule.reminderAt(local("2026-11-26T23:00"), 1, true, t, t))
     }
 
     @Test

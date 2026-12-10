@@ -59,4 +59,9 @@ class EventFormValidatorTest {
 
     @Test fun noPointsRequested_justificationNotNeeded() =
         assertTrue(errorsFor(valid.copy(pointsRequested = false, pointsJustification = "")).isEmpty())
+
+    @Test fun firstInvalid_followsTheFormOrder() =
+        assertEquals("venue", EventFormValidator.firstInvalid(errorsFor(valid.copy(venue = "", capacity = "0", tags = emptyList()))))
+
+    @Test fun firstInvalid_noneWhenValid() = assertEquals(null, EventFormValidator.firstInvalid(errorsFor(valid)))
 }

@@ -276,6 +276,14 @@ describe('attendance', () => {
     await assertSucceeds(claim('alice', 'live', qrStage('live', windowAt(Date.now()))));
   });
 
+  it('the live QR code is accepted after the end time while check-in is still open', async () => {
+    // The demo workshop keeps check-in open past its 2-hour slot, so markers can test on any date.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'events/live'), { start: ts(Date.now() - 30 * 24 * HOUR), end: ts(Date.now() - 30 * 24 * HOUR + 2 * HOUR) });
+    });
+    await assertSucceeds(claim('alice', 'live', qrStage('live', windowAt(Date.now()))));
+  });
+
   it('an altered QR code is refused', async () => {
     await assertFails(claim('alice', 'live', qrStage('live', windowAt(Date.now()), { sig: 'f'.repeat(64) })));
   });

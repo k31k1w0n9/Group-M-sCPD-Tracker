@@ -119,7 +119,7 @@ class FirebaseAttendanceRepository(
             val officeReject = record?.getString("rejectReason")
             var r = AttendanceRecord(
                 eventId = eventId, eventTitle = event.title, eventDate = event.start.toLocalDate(),
-                eventEnded = nowZoned.isAfter(event.end) || booking.status == BookingStatus.NoShow,
+                eventEnded = event.hasEnded(nowZoned) || booking.status == BookingStatus.NoShow,
                 requiresCheckpoint = event.requiresCheckpoint,
                 arrival = when {
                     officeReject != null -> StageStatus.REJECTED

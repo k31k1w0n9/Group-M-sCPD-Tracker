@@ -67,4 +67,10 @@ data class Event(
     /** Approved events are locked: the club can only cancel them (R1, "Can a club change an event after approval? NO"). */
     val isLocked: Boolean get() = reviewStatus == ReviewStatus.Approved || reviewStatus == ReviewStatus.Rejected
     val isEditable: Boolean get() = reviewStatus == ReviewStatus.Draft || reviewStatus == ReviewStatus.ChangesRequested
+
+    /**
+     * Over for students: past its end time and check-in is not still open. An event that overruns stays live
+     * until the committee ends check-in, as the server rules already allow scans until then.
+     */
+    fun hasEnded(now: ZonedDateTime): Boolean = !end.isAfter(now) && state != EventState.CheckInOpen
 }

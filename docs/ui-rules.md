@@ -90,7 +90,7 @@ Status banners (booked, waitlisted, cancelled by the organiser, offline) go abov
 ## 9. Settings screens
 
 - Notifications: "Reminders, on your terms", a card with Event and Streak reminders, a Quiet hours card
-  with "22:00-08:00". Each row is a small icon, a title, one line, and a teal switch with "On" or "Off" under it.
+  with the window ("22:00-08:00" by default) and "Starts" and "Ends" fields that open a 24-hour time picker. Each row is a small icon, a title, one line, and a teal switch with "On" or "Off" under it.
 - Interests (from Profile): "Current tags" card, the six tiles with "Selected" or "Tap to choose",
   then "Save interests". Tile artwork has a pure white background.
 

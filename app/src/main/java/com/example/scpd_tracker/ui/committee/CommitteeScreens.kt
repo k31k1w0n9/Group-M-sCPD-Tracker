@@ -4,6 +4,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -342,6 +348,19 @@ internal fun EventFormScreen(state: EventFormUiState, vm: EventFormViewModel, on
     val form = state.form
     val errors = state.errors
     val editable = !state.isLocked && state.status != ReviewStatus.PendingReview
+    // After a blocked submit, scroll to the first field with an error and put the cursor in it.
+    val bringers = remember { EventFormValidator.FIELD_ORDER.associateWith { BringIntoViewRequester() } }
+    val focusers = remember { EventFormValidator.FIELD_ORDER.associateWith { FocusRequester() } }
+    val latestErrors by rememberUpdatedState(errors)
+    LaunchedEffect(state.invalidSubmits) {
+        if (state.invalidSubmits == 0) return@LaunchedEffect
+        val first = snapshotFlow { EventFormValidator.firstInvalid(latestErrors) }.filterNotNull().first()
+        bringers.getValue(first).bringIntoView()
+        // Dates and tags have no text cursor; scrolling them into view is enough.
+        if (first !in setOf(EventFormValidator.START, EventFormValidator.END, EventFormValidator.TAGS)) focusers.getValue(first).requestFocus()
+    }
+    fun at(key: String) = Modifier.bringIntoViewRequester(bringers.getValue(key))
+    fun field(key: String) = at(key).focusRequester(focusers.getValue(key))
     Column(Modifier.fillMaxSize()) {
         ShellTopBar(if (state.isNew) "Create event" else if (editable) "Edit event" else "Event details", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -360,15 +379,15 @@ internal fun EventFormScreen(state: EventFormUiState, vm: EventFormViewModel, on
                         if (state.isApproved) CancelEventSection(state, vm)
                         return@Column
                     }
-                    Field("Title", form.title, errors[EventFormValidator.TITLE]?.message, editable, vm::onTitle, "event_title")
+                    Field("Title", form.title, errors[EventFormValidator.TITLE]?.message, editable, vm::onTitle, "event_title", modifier = field(EventFormValidator.TITLE))
                     PosterPicker(form.posterUri, form.posterLabel, editable, vm::onPoster)
-                    Field("Description", form.description, errors[EventFormValidator.DESCRIPTION]?.message, editable, vm::onDescription, "event_description", singleLine = false)
-                    Field("Venue", form.venue, errors[EventFormValidator.VENUE]?.message, editable, vm::onVenue, "event_venue")
+                    Field("Description", form.description, errors[EventFormValidator.DESCRIPTION]?.message, editable, vm::onDescription, "event_description", singleLine = false, modifier = field(EventFormValidator.DESCRIPTION))
+                    Field("Venue", form.venue, errors[EventFormValidator.VENUE]?.message, editable, vm::onVenue, "event_venue", modifier = field(EventFormValidator.VENUE))
                     AttachmentButton("Venue approval", form.venueDocLabel, editable, arrayOf("image/png", "image/jpeg", "application/pdf"), "venue_doc", vm::onVenueDoc)
-                    DateTimeField("Starts", form.start, errors[EventFormValidator.START]?.message, editable, vm::onStart)
-                    DateTimeField("Ends", form.end, errors[EventFormValidator.END]?.message, editable, vm::onEnd)
-                    Field("Capacity", form.capacity, errors[EventFormValidator.CAPACITY]?.message, editable, vm::onCapacity, "event_capacity", number = true)
-                    Text("Interest tags (1 to 3)", style = MaterialTheme.typography.titleSmall)
+                    DateTimeField("Starts", form.start, errors[EventFormValidator.START]?.message, editable, vm::onStart, at(EventFormValidator.START))
+                    DateTimeField("Ends", form.end, errors[EventFormValidator.END]?.message, editable, vm::onEnd, at(EventFormValidator.END))
+                    Field("Capacity", form.capacity, errors[EventFormValidator.CAPACITY]?.message, editable, vm::onCapacity, "event_capacity", number = true, modifier = field(EventFormValidator.CAPACITY))
+                    Text("Interest tags (1 to 3)", at(EventFormValidator.TAGS), style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(spacing.space2)) {
                         Policy.INTEREST_CATEGORIES.forEach { tag ->
                             FilterChip(selected = tag in form.tags, onClick = { if (editable) vm.onToggleTag(tag) }, label = { Text(tag) }, shape = PillShape, enabled = editable, leadingIcon = if (tag in form.tags) ({ Icon(Icons.Rounded.Check, contentDescription = null, Modifier.size(18.dp)) }) else null)
@@ -391,7 +410,7 @@ internal fun EventFormScreen(state: EventFormUiState, vm: EventFormViewModel, on
                         Switch(checked = form.pointsRequested, onCheckedChange = null, enabled = editable)
                     }
                     if (form.pointsRequested) {
-                        Field("Why it earns points", form.pointsJustification, errors[EventFormValidator.JUSTIFICATION]?.message, editable, vm::onJustification, "event_justification", singleLine = false)
+                        Field("Why it earns points", form.pointsJustification, errors[EventFormValidator.JUSTIFICATION]?.message, editable, vm::onJustification, "event_justification", singleLine = false, modifier = field(EventFormValidator.JUSTIFICATION))
                     }
                     if (state.isApproved) CancelEventSection(state, vm)
                 }
@@ -439,10 +458,10 @@ private fun CancelEventSection(state: EventFormUiState, vm: EventFormViewModel) 
 @Composable
 private fun Field(
     label: String, value: String, error: String?, enabled: Boolean, onChange: (String) -> Unit, tag: String,
-    singleLine: Boolean = true, number: Boolean = false,
+    singleLine: Boolean = true, number: Boolean = false, modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth().testTag(tag),
+        value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth().testTag(tag),
         label = { Text(label) }, enabled = enabled, singleLine = singleLine, minLines = if (singleLine) 1 else 3,
         isError = error != null, supportingText = error?.let { { Text(it) } },
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
@@ -452,10 +471,10 @@ private fun Field(
 /** A read-only field that opens a date picker, then a time picker. Times are Malaysia time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateTimeField(label: String, value: java.time.ZonedDateTime?, error: String?, enabled: Boolean, onPick: (java.time.ZonedDateTime) -> Unit) {
+private fun DateTimeField(label: String, value: java.time.ZonedDateTime?, error: String?, enabled: Boolean, onPick: (java.time.ZonedDateTime) -> Unit, modifier: Modifier = Modifier) {
     var step by remember { mutableIntStateOf(0) } // 0 closed, 1 date, 2 time
     var pickedDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
-    OutlinedButton(onClick = { if (enabled) step = 1 }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled, shape = MaterialTheme.shapes.medium) {
+    OutlinedButton(onClick = { if (enabled) step = 1 }, modifier = modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.labelSmall)
             Text(value?.shortLabel() ?: "Choose date and time", style = MaterialTheme.typography.bodyLarge)
@@ -550,6 +569,8 @@ internal fun CommitteeCheckInScreen(
                             Text("${state.checkpointCount} at the checkpoint", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
                         if (state.flaggedCount > 0) TagChip("${state.flaggedCount} flagged for review", colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Flag)
+                        // Dark-blue like the student "Attendance history" button, so the list is easy to find mid-event.
+                        if (state.sessionOpen) PrimaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
                         if (event?.requiresCheckpoint == true) {
                             Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -558,7 +579,6 @@ internal fun CommitteeCheckInScreen(
                                 }
                             }
                         }
-                        TextButton(onClick = onAttendees) { Text("Attendees", style = MaterialTheme.typography.labelLarge) }
                     }
                 }
             }
@@ -570,7 +590,7 @@ internal fun CommitteeCheckInScreen(
                     SecondaryAction("End check-in", onClick = onEnd)
                 }
                 !state.sessionClosed -> PrimaryAction("Start check-in", enabled = !state.busy && !state.isOffline, onClick = onOpen)
-                else -> SecondaryAction("Attendees", onClick = onAttendees)
+                else -> PrimaryAction("Attendees", modifier = Modifier.testTag("attendees_button"), onClick = onAttendees)
             }
         }
     }
@@ -616,12 +636,10 @@ internal fun AttendeesScreen(state: AttendeesUiState, onFilter: (AttendeeFilter)
                             "Awaiting sync", tone = BannerTone.Warning, icon = Icons.Rounded.HourglassTop,
                             body = "Check-in closed at ${closedAt?.format(HourMinute)}. Students who scanned offline have until $uploadEnds to upload. Counts can still change.",
                         )
-                        state.isFinal -> {
-                            StatusBanner("Final attendance", tone = BannerTone.Neutral, body = "The upload window closed at $uploadEnds. The s-CPD office can still correct records.")
-                            OutcomeSummary(state)
-                        }
+                        state.isFinal -> StatusBanner("Final attendance", tone = BannerTone.Neutral, body = "The upload window closed at $uploadEnds. The s-CPD office can still correct records.")
                         !started && event != null -> BookingsSummary(event, state.booked, state.waitlisted)
                     }
+                    if (started) OutcomeSummary(state)
                     if (started) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             state.filters.forEach { f -> FilterPill("${f.label} (${state.counts[f] ?: 0})", state.filter == f) { onFilter(f) } }
@@ -667,11 +685,11 @@ private fun BookingsSummary(event: Event, booked: Int, waitlisted: Int) {
     }
 }
 
-/** Final outcome counts as a 2 by 2 grid of tiles. */
+/** Outcome counts as a 2 by 2 grid of tiles (Figma "Attendance"). While check-in runs, the open stages read "so far". */
 @Composable
 private fun OutcomeSummary(state: AttendeesUiState) {
     val colors = MaterialTheme.colorScheme
-    val total = state.outcomes.values.sum()
+    val final = state.isFinal
     @Composable
     fun RowScope.Tile(outcome: AttendanceOutcome, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
         Surface(color = colors.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f)) {
@@ -686,16 +704,16 @@ private fun OutcomeSummary(state: AttendeesUiState) {
     }
     Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Summary of $total bookings", style = MaterialTheme.typography.titleSmall)
+            Text("Summary · ${state.booked} booked", Modifier.testTag("attendance_summary"), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(AttendanceOutcome.VERIFIED, "Verified, +${Policy.POINTS_PER_EVENT} each", Icons.Rounded.CheckCircle, colors.onSecondaryContainer)
-                Tile(AttendanceOutcome.INCOMPLETE, "Incomplete", Icons.Rounded.WarningAmber, colors.error)
+                Tile(AttendanceOutcome.VERIFIED, "Verified · +${Policy.POINTS_PER_EVENT} each", Icons.Rounded.CheckCircle, colors.onSecondaryContainer)
+                Tile(AttendanceOutcome.INCOMPLETE, if (final) "Incomplete" else "No checkpoint yet", Icons.Rounded.WarningAmber, colors.error)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(AttendanceOutcome.NO_SHOW, "No-show", Icons.Rounded.Flag, colors.onSurfaceVariant)
+                Tile(AttendanceOutcome.NO_SHOW, if (final) "No-show" else "Not arrived yet", Icons.Rounded.Flag, colors.onSurfaceVariant)
                 Tile(AttendanceOutcome.UNDER_REVIEW, "Under review", Icons.Rounded.HourglassTop, colors.onTertiaryContainer)
             }
-            Text(
+            if (final) Text(
                 "Incomplete: arrived but missed the checkpoint. No-shows count towards the ${Policy.NO_SHOW_PAUSE_THRESHOLD}-per-semester booking pause.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
             )

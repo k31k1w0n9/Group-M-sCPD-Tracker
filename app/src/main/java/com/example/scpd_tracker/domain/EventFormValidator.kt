@@ -45,6 +45,11 @@ object EventFormValidator {
     const val TAGS = "tags"
     const val JUSTIFICATION = "justification"
 
+    /** Fields in the order the form shows them, so a failed submit can jump to the first one with an error. */
+    val FIELD_ORDER = listOf(TITLE, DESCRIPTION, VENUE, START, END, CAPACITY, TAGS, JUSTIFICATION)
+
+    fun firstInvalid(errors: Map<String, FormError>): String? = FIELD_ORDER.firstOrNull { it in errors }
+
     fun validate(form: EventForm, now: ZonedDateTime): Map<String, FormError> = buildMap {
         if (form.title.trim().length !in 3..80) put(TITLE, FormError.TitleLength)
         if (form.description.trim().length < 20) put(DESCRIPTION, FormError.DescriptionTooShort)

@@ -214,7 +214,9 @@ internal fun deriveBooking(doc: DocumentSnapshot, eventDoc: DocumentSnapshot?, a
     val event = eventDoc?.toEvent()
     val active = raw == "booked" || raw == "waitlisted"
     val session = eventDoc?.sessionTimes()
-    val deadline = session?.closedAt?.plus(Policy.OFFLINE_UPLOAD_WINDOW) ?: event?.end?.toInstant()?.plus(Policy.OFFLINE_UPLOAD_WINDOW)
+    // No no-show while check-in is still open, even if the event runs past its end time.
+    val deadline = if (event?.state == EventState.CheckInOpen) null
+        else session?.closedAt?.plus(Policy.OFFLINE_UPLOAD_WINDOW) ?: event?.end?.toInstant()?.plus(Policy.OFFLINE_UPLOAD_WINDOW)
     val status = when {
         event?.isCancelled == true && active -> BookingStatus.Cancelled
         raw == "booked" && attendance?.get("arrival") == null && deadline != null && now.isAfter(deadline) -> BookingStatus.NoShow

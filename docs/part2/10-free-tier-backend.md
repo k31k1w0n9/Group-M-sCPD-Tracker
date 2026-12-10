@@ -65,12 +65,14 @@ The project IDs and the release keystore are read from each developer's `~/.grad
 
 ### Testing evidence
 
-The rules and unit tests were re-run on 7 Dec 2026; the other rows are from 3 Dec 2026.
+The rules and unit tests were re-run on 9 Dec 2026. The live check-in and acceptance rows are Moiz's tests from 7 Dec 2026; the other rows are from 3 Dec 2026.
 
 | Check | How | Result |
 |---|---|---|
-| Security rules | 57 tests in `firebase/test/rules.test.mjs`, run on the Firestore emulator. They cover overbooking, waitlist order, altered and expired QR codes, the backup-code limit, a second account on one phone, backdated phone switches, points awarded twice or for a rejected record, cross-club access and the scanner role. | 57 / 57 pass |
-| Unit tests | `./gradlew testDebugUnitTest`: domain rules, ViewModels, the fake backend, QR signing (`SessionCodesTest`) and the Room scan queue with WorkManager (`ScanQueueDaoTest`, `ScanSyncWorkerTest`) | 189 / 189 pass |
+| Security rules | 58 tests in `firebase/test/rules.test.mjs`, run on the Firestore emulator. They cover overbooking, waitlist order, altered and expired QR codes, the backup-code limit, a second account on one phone, backdated phone switches, points awarded twice or for a rejected record, cross-club access, the scanner role, and a check-in left open past the event's end time. | 58 / 58 pass |
+| Unit tests | `./gradlew testDebugUnitTest`: domain rules, ViewModels, the fake backend, QR signing (`SessionCodesTest`) and the Room scan queue with WorkManager (`ScanQueueDaoTest`, `ScanSyncWorkerTest`) | 197 / 197 pass |
 | End to end on the real backend | `FirebaseBackendSmokeTest` on a Pixel 2 emulator (1080 × 1920, 420 dpi, API 31) against `scpd-tracker`: committee codes, booking and cancelling, live and offline check-in, the +3 award, and a second account on the same phone | Passes |
 | Permission revoked while the app is closed | `firebase/scripts/revoke-evidence.sh`: a scan is saved offline, the camera permission is revoked (Android kills the app), and the new process must still be signed in with the scan queued and then uploaded | Passes on the Pixel 2 and the Pixel 7a ([log](evidence-permission-revoked.txt)) |
 | Release build | The signed `app-release.apk` installed on the Pixel 2 and signed in against `scpd-tracker` | Signs in and shows the student's points |
+| Live check-in on the real backend | Two Pixel 2 emulators (API 31) against `scpd-tracker`, one student and one committee: arrival verified with the 6-digit backup code, the checkpoint QR scanned with Wi-Fi and mobile data off, then uploaded by itself on reconnecting ([screenshots](../images/m3-demo/README.md)) | Passes. The checkpoint showed **Saved on phone** with no points, then both stages became Verified; points went from 9 to 12 and the streak from 3 to 4 weeks |
+| Acceptance tests against the user stories | 17 checks from [User stories v2](7-user-stories-v2.md) on the live backend: browsing, booking and cancelling, rotating codes and the checkpoint, the backup code, offline scan and upload, points only after both stages, sign-in for both roles, wrong passwords, the streak, locked approved events and sign-out ([results](acceptance-testing.md)) | 16 pass, 1 blocked: two student accounts on one phone (AS-02), because the emulator's camera preview went black after switching accounts ([issue #3](https://github.com/k31k1w0n9/Group-M-sCPD-Tracker/issues/3)) |

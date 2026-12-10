@@ -114,7 +114,7 @@ class MyEventsViewModel(
         mine.sortedBy { byId[it.eventId]?.start }.forEach { booking ->
             val event = byId[booking.eventId] ?: return@forEach
             val record = records.firstOrNull { it.eventId == event.id }
-            val ended = !event.end.isAfter(now)
+            val ended = event.hasEnded(now)
             when {
                 booking.status == BookingStatus.Cancelled ->
                     past += PastCardUi(event, if (booking.cancelledByOrganiser) "Event cancelled" else "Cancelled")

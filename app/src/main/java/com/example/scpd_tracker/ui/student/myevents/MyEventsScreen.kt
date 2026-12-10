@@ -12,8 +12,10 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -232,11 +234,26 @@ private fun PastCard(card: PastCardUi) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(ScpdTheme.spacing.space4), verticalArrangement = Arrangement.spacedBy(ScpdTheme.spacing.space2)) {
-            TagChip(card.status, colors.surfaceVariant, colors.onSurface)
+            PastStatusChip(card.status)
             Text(card.event.title, style = MaterialTheme.typography.titleMedium)
             Text(card.event.whenLabel, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (card.status == "Event cancelled") card.event.cancelReason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
+    }
+}
+
+/** Past booking status in the committee Attendance pill colours: red cancelled or rejected, amber still open, teal verified. */
+@Composable
+private fun PastStatusChip(status: String) {
+    val colors = MaterialTheme.colorScheme
+    when (status) {
+        "Event cancelled" -> TagChip(status, colors.errorContainer, colors.onErrorContainer, Icons.Rounded.EventBusy)
+        "Rejected" -> TagChip(status, colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Flag)
+        "Incomplete attendance" -> TagChip(status, colors.tertiaryContainer, colors.onTertiaryContainer, Icons.Rounded.WarningAmber)
+        "Under review", "Pending sync" -> TagChip(status, colors.tertiaryContainer, colors.onTertiaryContainer, Icons.Rounded.HourglassTop)
+        "Verified" -> TagChip(status, colors.secondaryContainer, colors.onSecondaryContainer, Icons.Rounded.CheckCircle)
+        "No-show" -> TagChip(status, colors.surfaceVariant, colors.onSurfaceVariant, Icons.Rounded.Flag)
+        else -> TagChip(status, colors.surfaceVariant, colors.onSurface)
     }
 }
 

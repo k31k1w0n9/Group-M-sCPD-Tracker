@@ -48,7 +48,7 @@ Every account uses the password `scpd-demo`.
 
 | Email | Role | What it shows |
 |---|---|---|
-| `student1@scpd.example` | Student | Aisha. Booked on today's live Leadership Workshop, with 3 weeks of history and one reversed award |
+| `student1@scpd.example` | Student | Aisha. Booked on the live Leadership Workshop, with 3 weeks of history and one reversed award |
 | `student2@scpd.example` | Student | Daniel. Has not chosen interests yet, so the first-run Interests screen appears |
 | `committee.tech@scpd.example` | Club Committee | Computer Science Society owner. Runs the live workshop |
 | `committee2.tech@scpd.example` | Club Committee | A second personal account for the same club (no shared club login) |
@@ -56,7 +56,7 @@ Every account uses the password `scpd-demo`.
 | `committee.arts@scpd.example` | Club Committee | Arts Club. Can't see CS Society drafts or attendees |
 | `office@scpd.example` | s-CPD office | Firebase only. No Android screens: works in the Firebase console |
 
-Event dates are generated relative to the moment the data is loaded, so there is an event happening now, a full event and a clashing pair. The in-memory build loads its data each time the app starts. On `scpd-tracker` the Leadership Workshop is live for 2 hours after the demo data was last loaded, so we reload it just before the demo and before marking. Reloading also unlinks the demo accounts from any phone they were used on. _[TODO: reload the live demo data before the video and on 14 December, then update this line with the time.]_
+Event dates are generated relative to the moment the data is loaded, so there is an event happening now, a full event and a clashing pair. The in-memory build loads its data each time the app starts. On `scpd-tracker` the Leadership Workshop is loaded with check-in already open. Check-in stays open until a committee account taps **End check-in**, even after the workshop's 2-hour slot has passed, so check-in can be tested on any date. Each student checks in once per event: `student1`, `student2` and `c14@scpd.example` to `c19@scpd.example` are booked and have not checked in yet. **End check-in** can't be undone in the app, so leave check-in open for the next tester. Reloading the demo data resets the workshop and unlinks the demo accounts from any phone they were used on. _[TODO: reload the live demo data before the video and on 14 December, then update this line with the time.]_
 
 ### Acting as the s-CPD office
 
@@ -166,13 +166,13 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 
 | Check | Last run | Result |
 |---|---|---|
-| Unit tests (`./gradlew testDebugUnitTest`) | 7 December | 189 / 189 pass |
-| Security rules (`npm test`) | 7 December | 57 / 57 pass |
+| Unit tests (`./gradlew testDebugUnitTest`) | 9 December | 197 / 197 pass |
+| Security rules (`npm test`) | 9 December | 58 / 58 pass |
 | Firebase end to end, Pixel 7a, against the local emulators | 6 December | Pass |
 | Firebase end to end, Pixel 2 API 31, against `scpd-tracker` | 3 December | Pass |
 | Permission revoked while the app is closed | 26 November | Pass on Pixel 2 and Pixel 7a ([log](docs/part2/evidence-permission-revoked.txt)) |
 | Signed release APK on Pixel 2 API 31 | 3 December | Signs in and shows the student's points |
-| Instrumented tests (`./gradlew connectedDebugAndroidTest`, 33 tests; the two Firebase classes skip on the default build) | _[TODO: run on the Pixel 2 emulator]_ | _[TODO: number passed]_ |
+| Instrumented tests (`./gradlew connectedDebugAndroidTest`, 34 tests on the Pixel 2 emulator; the two Firebase classes skip on the default build) | 9 December | 31 / 31 pass, 3 skipped |
 
 **Difficult conditions.** No network: the offline queue tests and the Firebase offline check-in. Rotation: the end-to-end rotation test and the ViewModel recreation tests. Invalid input: `EventFormValidatorTest`, the backup-code format check and the rules tests for altered or expired codes.
 
