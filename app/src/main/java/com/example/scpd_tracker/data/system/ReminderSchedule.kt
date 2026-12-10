@@ -3,6 +3,7 @@ package com.example.scpd_tracker.data.system
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -13,17 +14,40 @@ internal object ReminderSchedule {
     fun canNotifyStudent(targetUid: String?, storedUid: String?): Boolean =
         targetUid != null && targetUid == storedUid
 
-    fun inQuietHours(at: ZonedDateTime): Boolean = at.hour >= 22 || at.hour < 8
+    val DEFAULT_QUIET_START: LocalTime = LocalTime.of(22, 0)
+    val DEFAULT_QUIET_END: LocalTime = LocalTime.of(8, 0)
 
-    fun reminderAt(start: ZonedDateTime, hoursBefore: Long, quietHours: Boolean): ZonedDateTime {
+    /** Quiet hours run from [from] (inclusive) to [to] (exclusive) and may cross midnight. Equal times mean no quiet period. */
+    fun inQuietHours(at: ZonedDateTime, from: LocalTime = DEFAULT_QUIET_START, to: LocalTime = DEFAULT_QUIET_END): Boolean {
+        val t = at.withZoneSameInstant(zone).toLocalTime()
+        return when {
+            from == to -> false
+            from < to -> t >= from && t < to
+            else -> t >= from || t < to
+        }
+    }
+
+    /** The end of the quiet period [at] falls in (call only when [inQuietHours] is true). */
+    fun quietEndsAfter(at: ZonedDateTime, from: LocalTime = DEFAULT_QUIET_START, to: LocalTime = DEFAULT_QUIET_END): ZonedDateTime {
+        val local = at.withZoneSameInstant(zone)
+        val end = local.toLocalDate().atTime(to).atZone(zone)
+        return if (end.isAfter(local)) end else end.plusDays(1)
+    }
+
+    fun reminderAt(
+        start: ZonedDateTime, hoursBefore: Long, quietHours: Boolean,
+        from: LocalTime = DEFAULT_QUIET_START, to: LocalTime = DEFAULT_QUIET_END,
+    ): ZonedDateTime {
         val intended = start.minusHours(hoursBefore)
-        if (!quietHours || !inQuietHours(intended)) return intended
+        if (!quietHours || !inQuietHours(intended, from, to)) return intended
 
-        // The edges of the quiet period around the intended time: 21:59 just before it, 08:00 just after it.
-        val afterMidnight = intended.hour < 8
-        val evening = intended.toLocalDate().let { if (afterMidnight) it.minusDays(1) else it }.atTime(21, 59).atZone(zone)
-        val morning = intended.toLocalDate().let { if (afterMidnight) it else it.plusDays(1) }.atTime(8, 0).atZone(zone)
-        // Use whichever edge is closer to the intended time. The morning only works if it is still before the event.
+        // The edges of the quiet period around the intended time: a minute before it starts, and when it ends.
+        val local = intended.withZoneSameInstant(zone)
+        val startedYesterday = from > to && local.toLocalTime() < to
+        val began = local.toLocalDate().let { if (startedYesterday) it.minusDays(1) else it }.atTime(from).atZone(zone)
+        val evening = began.minusMinutes(1)
+        val morning = quietEndsAfter(intended, from, to)
+        // Use whichever edge is closer to the intended time. The later edge only works if it is still before the event.
         val morningGap = Duration.between(intended, morning)
         val eveningGap = Duration.between(evening, intended)
         return if (morning.isBefore(start) && morningGap < eveningGap) morning else evening

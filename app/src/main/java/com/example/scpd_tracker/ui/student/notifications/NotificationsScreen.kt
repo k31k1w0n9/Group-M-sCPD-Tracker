@@ -12,6 +12,11 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import java.time.LocalTime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +47,7 @@ internal fun NotificationsRoute(onBack: () -> Unit, committee: Boolean = false) 
         onEventReminders = { vm.eventReminders(it) },
         onStreakReminders = { vm.streakReminders(it) },
         onQuietHours = { vm.quietHours(it) },
+        onQuietTimes = { start, end -> vm.quietTimes(start, end) },
         committee = committee,
         onReviewDecisions = { vm.reviewDecisions(it) },
         onCheckInReminders = { vm.checkInReminders(it) },
@@ -57,6 +63,7 @@ internal fun NotificationsScreen(
     onEventReminders: (Boolean) -> Unit,
     onStreakReminders: (Boolean) -> Unit,
     onQuietHours: (Boolean) -> Unit,
+    onQuietTimes: (LocalTime, LocalTime) -> Unit = { _, _ -> },
     /** The committee side shows its own two alerts in the same layout. */
     committee: Boolean = false,
     onReviewDecisions: (Boolean) -> Unit = {},
@@ -142,9 +149,14 @@ internal fun NotificationsScreen(
                             ) {
                                 Icon(Icons.Rounded.AccessTime, contentDescription = null, tint = colors.primary)
                                 Column {
-                                    Text("22:00-08:00", style = type.titleMedium)
+                                    Text("${settings.quietStart.format(HourMinute)}-${settings.quietEnd.format(HourMinute)}", style = type.titleMedium)
                                     Text("Every day · Malaysia time (MYT)", style = type.bodySmall, color = colors.onSurfaceVariant)
                                 }
+                            }
+                            Spacer(Modifier.height(spacing.space3))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.space3)) {
+                                QuietTimeField("Starts", settings.quietStart, settings.quietHours, "quiet_start", Modifier.weight(1f)) { onQuietTimes(it, settings.quietEnd) }
+                                QuietTimeField("Ends", settings.quietEnd, settings.quietHours, "quiet_end", Modifier.weight(1f)) { onQuietTimes(settings.quietStart, it) }
                             }
                         }
                     }
@@ -187,5 +199,33 @@ private fun NotificationSwitchRow(
             )
             Text(if (checked) "On" else "Off", style = type.labelSmall, color = colors.onSurface)
         }
+    }
+}
+
+private val HourMinute = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
+/** A quiet-hours edge: tap to pick a time on the 24-hour clock. */
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.compose.runtime.Composable
+private fun QuietTimeField(label: String, value: LocalTime, enabled: Boolean, tag: String, modifier: Modifier, onPick: (LocalTime) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { open = true }, enabled = enabled, shape = MaterialTheme.shapes.medium,
+        modifier = modifier.heightIn(min = 56.dp).testTag(tag),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text(value.format(HourMinute), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    if (open) {
+        val state = rememberTimePickerState(initialHour = value.hour, initialMinute = value.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)); open = false }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            title = { Text(if (label == "Starts") "Quiet hours start" else "Quiet hours end") },
+            text = { TimePicker(state) },
+        )
     }
 }

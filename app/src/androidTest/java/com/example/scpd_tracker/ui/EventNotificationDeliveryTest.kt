@@ -28,8 +28,14 @@ class EventNotificationDeliveryTest {
             "F2A04", "Event reminder", "Your booked event is coming up.", "test-delivery",
         )
         assertTrue(posted)
-        val notification = manager.activeNotifications.firstOrNull {
-            it.notification.extras.getString(Notification.EXTRA_TITLE)?.contains(title) == true
+        // notify() is asynchronous: the system can list the notification a moment after posting.
+        var notification: android.service.notification.StatusBarNotification? = null
+        val deadline = System.currentTimeMillis() + 3_000
+        while (notification == null && System.currentTimeMillis() < deadline) {
+            notification = manager.activeNotifications.firstOrNull {
+                it.notification.extras.getString(Notification.EXTRA_TITLE)?.contains(title) == true
+            }
+            if (notification == null) Thread.sleep(100)
         }
         try {
             assertNotNull(notification)

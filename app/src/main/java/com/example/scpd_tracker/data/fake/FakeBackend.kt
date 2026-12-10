@@ -477,7 +477,7 @@ class FakeBackend(private val clock: AppClock, seed: FakeSeed = FakeData.seed(cl
                 val ev = allEvidence[key(uid, event.id)] ?: Evidence()
                 AttendanceRecord(
                     eventId = event.id, eventTitle = event.title, eventDate = event.start.toLocalDate(),
-                    eventEnded = now.isAfter(event.end) || booking.status == BookingStatus.NoShow,
+                    eventEnded = event.hasEnded(now) || booking.status == BookingStatus.NoShow,
                     requiresCheckpoint = event.requiresCheckpoint, arrival = ev.arrival, checkpoint = ev.checkpoint,
                     tags = event.tags, rejectReason = ev.rejectReason, reviewReason = ev.flagged,
                     // checking in and earning points are separate.

@@ -25,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -45,7 +46,7 @@ import com.example.scpd_tracker.ui.theme.ScpdTheme
 internal fun RolePicker(selected: AccountRole, onSelect: (AccountRole) -> Unit, onContinue: () -> Unit) {
     val spacing = ScpdTheme.spacing
     val type = MaterialTheme.typography
-    EntryCanvas(expanded = true, rolePicker = true) {
+    EntryCanvas(expanded = true) {
         Text("Welcome to s-CPD", Modifier.semantics { heading() }, style = type.headlineSmall)
         Text("Choose your role before you sign in.", style = type.titleSmall)
         Column(
@@ -210,7 +211,11 @@ private fun AuthField(
     BasicTextField(
         value = value, onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-            .onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+            .onFocusChanged { focused = it.isFocused }.semantics {
+                contentDescription = label
+                // Tells autofill and password managers what the field holds (WCAG 1.3.5).
+                contentType = if (secret) ContentType.Password else ContentType.EmailAddress + ContentType.Username
+            },
         singleLine = true,
         textStyle = type.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
@@ -274,15 +279,14 @@ private fun HeroCopy(modifier: Modifier = Modifier, mascotRoom: androidx.compose
 }
 
 @Composable
-private fun EntryCanvas(expanded: Boolean, rolePicker: Boolean = false, committee: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun EntryCanvas(expanded: Boolean, committee: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Landscape phones and landscape tablets get two panes (audit 4.7): campus story on the left,
         // the form card on the right with its own scroll. Portrait keeps the stacked layout.
         if (maxWidth >= 600.dp && maxWidth > maxHeight) {
             TwoPaneEntry(expanded, committee, content)
         } else {
-            // Short phones (the 731dp Pixel 2) drop the big headline so the primary action fits on the first screen.
-            StackedEntry(expanded && maxHeight >= 760.dp, rolePicker, committee, content)
+            StackedEntry(expanded, committee, content)
         }
     }
 }
@@ -318,7 +322,7 @@ private fun TwoPaneEntry(expanded: Boolean, committee: Boolean, content: @Compos
 }
 
 @Composable
-private fun StackedEntry(expanded: Boolean, rolePicker: Boolean, committee: Boolean, content: @Composable ColumnScope.() -> Unit) {
+private fun StackedEntry(expanded: Boolean, committee: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val spacing = ScpdTheme.spacing
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val brandPadding = ((if (expanded) 63.dp else 49.dp) - statusInset).coerceAtLeast(spacing.space2)
@@ -342,11 +346,19 @@ private fun StackedEntry(expanded: Boolean, rolePicker: Boolean, committee: Bool
                         HeroCopy(Modifier.fillMaxWidth().padding(top = spacing.space8, bottom = spacing.space4), mascotRoom = 92.dp)
                         Image(
                             painterResource(R.drawable.gilbert), null,
-                            Modifier.align(Alignment.BottomEnd).offset(y = if (rolePicker) 19.dp else 32.dp).size(88.dp),
+                            // Same spot on the role picker and both sign-in screens: feet on the card's top edge (Figma v3).
+                            Modifier.align(Alignment.BottomEnd).offset(y = 32.dp).size(88.dp),
                         )
                     }
                     Spacer(Modifier.height(spacing.space6))
                 } else {
+                    // Short phones drop the headline but keep Gilbert at full size, feet on the card's top edge.
+                    Box(Modifier.fillMaxWidth().height(68.dp).zIndex(1f)) {
+                        Image(
+                            painterResource(R.drawable.gilbert), null,
+                            Modifier.align(Alignment.BottomEnd).offset(y = 20.dp).requiredSize(88.dp),
+                        )
+                    }
                     Spacer(Modifier.height(spacing.space3))
                 }
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {

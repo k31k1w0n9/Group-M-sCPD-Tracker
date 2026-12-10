@@ -26,7 +26,7 @@ Part 1 put the server-side checks in Cloud Functions. This section shows where e
 | Points held while under review | The app leaves out the points of any event whose record is flagged. When the office clears the flag, the app writes the award. | Nothing |
 | No-show after the sync deadline | Worked out when read: a booking with no verified arrival, 2 hours after check-in closed, shows as **No-show**. | The no-show pause is checked on the phone only (stated limit) |
 | 5 active bookings, schedule clash | Checked on the phone (`BookingRules`), as before. | Rules can't run a query, so a modified app could skip these two (stated limit). Capacity is still enforced on the server. |
-| Push notifications (FCM from a function) | The app listens to Firestore for the student's events and raises **local** notifications. A WorkManager job checks every 15 minutes while the app is closed. | Alerts can be up to 15 minutes late when the app is closed |
+| Push notifications (FCM from a function) | Booking reminders are scheduled on the phone with WorkManager, so they fire even when the app is closed. For changes made elsewhere (an event cancelled, the checkpoint opening, a waitlist place), the app listens to Firestore and raises **local** notifications. | Those change alerts appear only while the app is running, or when it is next opened |
 | Poster images (Cloud Storage) | Posters are the built-in art styles (Teal, Gold, bundled photos). | No custom poster uploads |
 | s-CPD office review console | The office edits documents in the Firebase console, which the brief allows ("directly in the backend database"). Accounts in `admins/{uid}` can do everything in the rules. | No custom console in this release |
 
@@ -65,12 +65,14 @@ The project IDs and the release keystore are read from each developer's `~/.grad
 
 ### Testing evidence
 
-Results on 3 Dec 2026, on the branch `feature/frontend-integration`:
+The rules and unit tests were re-run on 10 Dec 2026. The live check-in and acceptance rows are Moiz's tests from 7 Dec 2026; the other rows are from 3 Dec 2026.
 
 | Check | How | Result |
 |---|---|---|
-| Security rules | 47 tests in `firebase/test/rules.test.mjs`, run on the Firestore emulator. They cover overbooking, waitlist order, altered and expired QR codes, the backup-code limit, a second account on one phone, points awarded twice, cross-club access and the scanner role. | 47 / 47 pass |
-| Unit tests | `./gradlew testDebugUnitTest`: domain rules, ViewModels, the fake backend, QR signing (`SessionCodesTest`) and the Room scan queue with WorkManager (`ScanQueueDaoTest`, `ScanSyncWorkerTest`) | 186 / 186 pass |
+| Security rules | 58 tests in `firebase/test/rules.test.mjs`, run on the Firestore emulator. They cover overbooking, waitlist order, altered and expired QR codes, the backup-code limit, a second account on one phone, backdated phone switches, points awarded twice or for a rejected record, cross-club access, the scanner role, and a check-in left open past the event's end time. | 58 / 58 pass |
+| Unit tests | `./gradlew testDebugUnitTest`: domain rules, ViewModels, the fake backend, QR signing (`SessionCodesTest`) and the Room scan queue with WorkManager (`ScanQueueDaoTest`, `ScanSyncWorkerTest`) | 197 / 197 pass |
 | End to end on the real backend | `FirebaseBackendSmokeTest` on a Pixel 2 emulator (1080 × 1920, 420 dpi, API 31) against `scpd-tracker`: committee codes, booking and cancelling, live and offline check-in, the +3 award, and a second account on the same phone | Passes |
 | Permission revoked while the app is closed | `firebase/scripts/revoke-evidence.sh`: a scan is saved offline, the camera permission is revoked (Android kills the app), and the new process must still be signed in with the scan queued and then uploaded | Passes on the Pixel 2 and the Pixel 7a ([log](evidence-permission-revoked.txt)) |
 | Release build | The signed `app-release.apk` installed on the Pixel 2 and signed in against `scpd-tracker` | Signs in and shows the student's points |
+| Live check-in on the real backend | Two Pixel 2 emulators (API 31) against `scpd-tracker`, one student and one committee: arrival verified with the 6-digit backup code, the checkpoint QR scanned with Wi-Fi and mobile data off, then uploaded by itself on reconnecting ([screenshots](../images/m3-demo/README.md)) | Passes. The checkpoint showed **Saved on phone** with no points, then both stages became Verified; points went from 9 to 12 and the streak from 3 to 4 weeks |
+| Acceptance tests against the user stories | 17 checks from [User stories v2](7-user-stories-v2.md) on the live backend: browsing, booking and cancelling, rotating codes and the checkpoint, the backup code, offline scan and upload, points only after both stages, sign-in for both roles, wrong passwords, the streak, locked approved events and sign-out ([results](acceptance-testing.md)) | 16 pass, 1 blocked: two student accounts on one phone (AS-02), because the emulator's camera preview went black after switching accounts ([issue #3](https://github.com/k31k1w0n9/Group-M-sCPD-Tracker/issues/3)) |

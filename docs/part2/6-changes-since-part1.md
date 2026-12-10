@@ -4,11 +4,11 @@
 
 Part 1 is unchanged in sections 2 to 5. This page lists what we changed while building the app, and why. Our answers to the Part 1 feedback from the lecturer and TA are at the top of [7. User stories v2](7-user-stories-v2.md#response-to-the-part-1-feedback). The user stories that come out of these changes are in [7. User stories v2](7-user-stories-v2.md), and the attacks they answer are in [8. Threat model](8-threat-model.md). The requirements review from our SQA team, and what we changed for each finding, is in [9. SQA review response](9-sqa-review-response.md).
 
-### What the app runs on this week
+### What the app runs on
 
-The front end is complete for both roles and runs on an in-memory backend (`data/fake/FakeBackend.kt`). The fake plays the server's part: it owns the shared data, runs the booking transaction, signs the rotating codes, checks claims and keeps the points ledger. Every screen reads from a ViewModel, and every ViewModel talks only to repository interfaces in `data/Repositories.kt`. Next week the Firebase implementations replace the fakes behind the same interfaces, so no screen needs to change.
+The app supports two backends behind the same repository interfaces in `data/Repositories.kt`: the Firebase Spark backend (Firebase Auth, Cloud Firestore, Firestore security rules, Room scan queue and WorkManager) used by the signed release APK, and an in-memory backend (`data/fake/FakeBackend.kt`) used by default debug builds and automated UI/unit tests.
 
-The fake keeps everything in memory, so data resets when the app process ends. Saved offline scans therefore do not survive an app restart yet. That needs the Room queue planned for the Firebase work.
+In the Firebase build, the auth session and the Room `pending_scans` queue are stored on disk, so saved offline scans survive app restarts and permission revocations (see [10. Backend on the free Firebase plan](10-free-tier-backend.md)). The in-memory debug build keeps data in memory and resets when the app closes.
 
 ### Design changes
 
@@ -44,7 +44,7 @@ The code now follows the layers from the MVVM lecture: `model/` (plain data), `d
 
 ### Architecture as built
 
-The Part 1 diagram (DG-02 in [Architecture](../4-1-architecture.md)) shows the finished product with Room and Firebase. This diagram shows what the app is made of today, and which parts the Firebase work will replace. Dashed lines mark the parts still to come.
+The Part 1 diagram (DG-02 in [Architecture](../4-1-architecture.md)) assumed paid Cloud Functions. This diagram shows the as-built app on Firebase's free Spark plan, with Firestore security rules enforcing the server checks and Room + WorkManager handling offline uploads.
 
 **DG-02b Architecture as built (R4, R6)**
 
@@ -56,9 +56,9 @@ flowchart LR
     VM["ViewModels"]
     Dom["Domain Rules: Policy, BookingRules, AttendanceOutcomes, StreakCalculator, RecommendationRanker"]
     Repo["Repository Interfaces: Auth, Event, Booking, Attendance, Progress"]
-    Queue[("On-device Scan Queue: In-memory today, Room planned")]
+    Queue[("Room Scan Queue (pending_scans) + WorkManager")]
     Sys["Device Sources: CameraX, ML Kit Scanner, Biometric Prompt, DataStore Device ID, Network Monitor"]
-    DI["AppContainer builds every repository"]
+    DI["AppContainer builds every repository and selects Firebase or Fake"]
 
     UIS --> VM
     UIC --> VM
@@ -69,21 +69,21 @@ flowchart LR
     DI -.-> Repo
   end
 
-  subgraph Today["Today: In-memory Backend"]
-    Fake["FakeBackend: Bookings, Waitlist, Signed Rotating Codes, Claim Checks, Points Ledger, Review Flags"]
+  subgraph Firebase["Firebase Spark Backend (Release / Live)"]
+    FB["Firebase Auth, Cloud Firestore, Firestore Security Rules"]
   end
 
-  subgraph Later["Next: Firebase Backend"]
-    FB["Authentication, Firestore, Cloud Functions, Cloud Messaging, Security Rules"]
+  subgraph Tests["In-memory Backend (Debug / Automated Tests)"]
+    Fake["FakeBackend: Bookings, Waitlist, Signed Rotating Codes, Claim Checks, Points Ledger"]
   end
 
-  Office(["s-CPD Office: Developer Menu in Debug Builds, Firebase Console Later"])
+  Office(["s-CPD Office: Firebase Console (Live) / Developer Menu (Debug)"])
 
-  Repo -->|Book, Cancel, Check-in| Fake
-  Repo -.->|Same interfaces replace the fake| FB
-  Queue -.->|WorkManager upload planned| FB
-  Office --> Fake
-  Office -.-> FB
+  Repo -->|Book, Cancel, Check-in| FB
+  Queue -->|WorkManager upload when online| FB
+  Repo -.->|Used in debug and tests| Fake
+  Office --> FB
+  Office -.-> Fake
 ```
 
 ### Check-in and offline sync as built
@@ -95,8 +95,8 @@ This replaces DG-09 for the current app. The student's phone and the committee's
 ```mermaid
 sequenceDiagram
   participant S as Student app
-  participant Q as On-device queue
-  participant B as Backend (fake today, Cloud Function next)
+  participant Q as Room queue + WorkManager
+  participant B as Firestore + Security Rules
   participant C as Committee list
   S->>S: Confirm identity with fingerprint or screen lock
   alt Student is online

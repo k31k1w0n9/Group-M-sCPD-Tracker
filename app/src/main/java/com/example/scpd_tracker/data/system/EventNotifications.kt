@@ -132,10 +132,9 @@ class EventReminderWorker(context: Context, params: WorkerParameters) : Coroutin
         val hours = inputData.getInt(KEY_HOURS, 1)
         if (start <= 0 || System.currentTimeMillis() >= start) return Result.success()
         val now = Instant.now().atZone(ReminderSchedule.zone)
-        if (settings.quietHours && ReminderSchedule.inQuietHours(now)) {
+        if (settings.quietHours && ReminderSchedule.inQuietHours(now, settings.quietStart, settings.quietEnd)) {
             // defer a late worker instead of discarding its reminder.
-            val morning = now.toLocalDate().atTime(8, 0).atZone(ReminderSchedule.zone)
-                .let { if (it.isAfter(now)) it else it.plusDays(1) }
+            val morning = ReminderSchedule.quietEndsAfter(now, settings.quietStart, settings.quietEnd)
             if (morning.toInstant().toEpochMilli() < start) {
                 val retry = OneTimeWorkRequestBuilder<EventReminderWorker>()
                     .setInitialDelay(morning.toInstant().toEpochMilli() - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
@@ -253,7 +252,7 @@ internal class EventNotificationMonitor(
                 com.example.scpd_tracker.model.ReviewStatus.ChangesRequested,
                 com.example.scpd_tracker.model.ReviewStatus.Rejected,
             )
-            val inQuiet = prefs.quietHours && ReminderSchedule.inQuietHours(clock.now().atZone(ReminderSchedule.zone))
+            val inQuiet = prefs.quietHours && ReminderSchedule.inQuietHours(clock.now().atZone(ReminderSchedule.zone), prefs.quietStart, prefs.quietEnd)
             if (before != null && before != event.reviewStatus && decided && prefs.reviewDecisions && !inQuiet) {
                 EventNotifications.sendEvent(
                     context, event.id, event.title, event.start.toInstant().toEpochMilli(), event.venue,
@@ -311,7 +310,7 @@ internal class EventNotificationMonitor(
                 val event = current.events[booking.eventId] ?: return@forEach
                 if (event.isCancelled) return@forEach
                 for (hours in listOf(24, 1)) {
-                    val time = ReminderSchedule.reminderAt(event.start, hours.toLong(), current.settings.quietHours)
+                    val time = ReminderSchedule.reminderAt(event.start, hours.toLong(), current.settings.quietHours, current.settings.quietStart, current.settings.quietEnd)
                         .toInstant().toEpochMilli()
                     if (time > now && time < event.start.toInstant().toEpochMilli()) {
                         desired["reminder:${user.uid}:${booking.id}:$hours"] = Triple(event, hours, time)

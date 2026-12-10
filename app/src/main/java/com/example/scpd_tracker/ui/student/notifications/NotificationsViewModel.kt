@@ -19,6 +19,7 @@ class NotificationsViewModel(private val store: NotificationSettingsStore) : Vie
     fun eventReminders(enabled: Boolean) = viewModelScope.launch { store.setEventReminders(enabled) }
     fun streakReminders(enabled: Boolean) = viewModelScope.launch { store.setStreakReminders(enabled) }
     fun quietHours(enabled: Boolean) = viewModelScope.launch { store.setQuietHours(enabled) }
+    fun quietTimes(start: java.time.LocalTime, end: java.time.LocalTime) = viewModelScope.launch { store.setQuietTimes(start, end) }
     fun reviewDecisions(enabled: Boolean) = viewModelScope.launch { store.setReviewDecisions(enabled) }
     fun checkInReminders(enabled: Boolean) = viewModelScope.launch { store.setCheckInReminders(enabled) }
 }
