@@ -8,7 +8,7 @@
 
 | Deliverable | Link |
 |---|---|
-| Source code | This repository, branch `main` _[TODO: merge `feature/frontend-integration` into `main` before submission]_ |
+| Source code | This repository, branch `main` |
 | Signed APK | _[TODO: link to `app-release.apk` in the GitHub release]_ |
 | Demonstration video (10 min) | _[TODO: link]_ |
 | Report (about 3000 words) | This page and the pages it links to |
@@ -54,13 +54,13 @@ Every account uses the password `scpd-demo`.
 | `committee2.tech@scpd.example` | Club Committee | A second personal account for the same club (no shared club login) |
 | `scanner.tech@scpd.example` | Club Committee | Firebase only. Can run check-in, but the rules refuse creating, editing or cancelling events |
 | `committee.arts@scpd.example` | Club Committee | Arts Club. Can't see CS Society drafts or attendees |
-| `office@scpd.example` | s-CPD office | Firebase only. No Android screens: works in the Firebase console |
+| `office@scpd.example` | s-CPD office | Firebase only. No Android screens: works in the office web console ([`console/`](console/README.md)) |
 
 Event dates are generated relative to the moment the data is loaded, so there is an event happening now, a full event and a clashing pair. The in-memory build loads its data each time the app starts. On `scpd-tracker` the Leadership Workshop is loaded with check-in already open. Check-in stays open until a committee account taps **End check-in**, even after the workshop's 2-hour slot has passed, so check-in can be tested on any date. Each student checks in once per event: `student1`, `student2` and `c14@scpd.example` to `c19@scpd.example` are booked and have not checked in yet. **End check-in** can't be undone in the app, so leave check-in open for the next tester. Reloading the demo data resets the workshop and unlinks the demo accounts from any phone they were used on. _[TODO: reload the live demo data before the video and on 14 December, then update this line with the time.]_
 
 ### Acting as the s-CPD office
 
-On Firebase, the office approves events, clears flags and reverses awards in the Firebase console. Debug builds also have a **Developer menu** (Profile or Account → Developer menu) that can approve, reject or request changes to events, reverse the latest award, simulate being offline and move the clock forward one hour.
+On Firebase, the office uses the office web console in [`console/`](console/README.md), a desktop web app on the same Firebase project. It approves, rejects or requests changes to events, keeps or invalidates flagged attendance, reverses awards, manages clubs and committee seats, and records every decision in an admin-only change log. Creating or deleting accounts and granting office access still happen in the Firebase console. Debug builds also have a **Developer menu** (Profile or Account → Developer menu) that can approve, reject or request changes to events, reverse the latest award, simulate being offline and move the clock forward one hour.
 
 ### Demo walkthrough (signed APK)
 
@@ -127,6 +127,7 @@ app/src/main/java/com/example/scpd_tracker/
   di/           AppContainer: builds every repository in one place and picks the backend
   ui/           One package per feature, each with its screen and ViewModel; navigation/ chooses the graph by role
 firebase/       Firestore security rules, rules tests and the demo seed script
+console/        Office web console (Vite and the Firebase JS SDK) for event review, attendance corrections and the change log
 docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 ```
 
@@ -163,6 +164,7 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 | Permission revoked (instrumented) | `PermissionRevokedTest.kt` | The camera turned off in Settings on the Firebase build: the app restarts signed in with saved scans kept |
 | Firebase end to end (instrumented) | `FirebaseBackendSmokeTest.kt` | The real app code against Firebase: booking, live and offline check-in, the +3 award, a second account on one phone |
 | Security rules (Node) | `firebase/test` | Every Firestore rule, run with `npm test` in `firebase/` |
+| Office console (Node) | `console/test` | Status and booking outcomes, CSV export escaping and change log undo rules, run with `npm test` in `console/` |
 
 **Results.** Each row gives the date of its last run. _[TODO: re-run on the final `main` build and update the dates.]_
 
@@ -170,6 +172,7 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 |---|---|---|
 | Unit tests (`./gradlew testDebugUnitTest`) | 10 December | 197 / 197 pass |
 | Security rules (`npm test`) | 10 December | 58 / 58 pass |
+| Office console (`npm test` in `console/`) | 12 December | 8 / 8 pass |
 | Firebase end to end, Pixel 7a, against the local emulators | 6 December | Pass |
 | Firebase end to end, Pixel 2 API 31, against `scpd-tracker` | 3 December | Pass |
 | Permission revoked while the app is closed | 26 November | Pass on Pixel 2 and Pixel 7a ([log](docs/part2/evidence-permission-revoked.txt)) |
@@ -202,6 +205,8 @@ docs/           Part 1 proposal (Sections 2-5) and Part 2 pages (Sections 6-10)
 - [ZXing](https://github.com/zxing/zxing) for drawing QR codes: Apache License 2.0.
 - [CameraX](https://developer.android.com/jetpack/androidx/releases/camera), Jetpack Compose, Navigation, Lifecycle, DataStore, Biometric, Room and WorkManager: Apache License 2.0.
 - [Firebase Android SDK](https://github.com/firebase/firebase-android-sdk) (Authentication and Cloud Firestore): Apache License 2.0.
+- [Firebase JavaScript SDK](https://github.com/firebase/firebase-js-sdk) for the office console: Apache License 2.0.
+- [Vite](https://vite.dev/) to build the office console: MIT License.
 - [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning): ML Kit Terms of Service.
 - [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) and [Turbine](https://github.com/cashapp/turbine): Apache License 2.0.
 - [JUnit 4](https://junit.org/junit4/): Eclipse Public License 1.0.

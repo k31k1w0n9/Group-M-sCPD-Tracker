@@ -28,7 +28,7 @@ Part 1 put the server-side checks in Cloud Functions. This section shows where e
 | 5 active bookings, schedule clash | Checked on the phone (`BookingRules`), as before. | Rules can't run a query, so a modified app could skip these two (stated limit). Capacity is still enforced on the server. |
 | Push notifications (FCM from a function) | Booking reminders are scheduled on the phone with WorkManager, so they fire even when the app is closed. For changes made elsewhere (an event cancelled, the checkpoint opening, a waitlist place), the app listens to Firestore and raises **local** notifications. | Those change alerts appear only while the app is running, or when it is next opened |
 | Poster images (Cloud Storage) | Posters are the built-in art styles (Teal, Gold, bundled photos). | No custom poster uploads |
-| s-CPD office review console | The office edits documents in the Firebase console, which the brief allows ("directly in the backend database"). Accounts in `admins/{uid}` can do everything in the rules. | No custom console in this release |
+| s-CPD office review console | A desktop web app in [`console/`](../../console/README.md) on the same Firebase project. Every office decision is written in one transaction with an `auditLog` entry, which the rules keep admin-only and append-only. Accounts in `admins/{uid}` can do everything in the rules. | A browser has no Admin SDK, so creating or deleting accounts and granting office access stay in the Firebase console. No file attachments, because Cloud Storage isn't on the free plan |
 
 ### Offline
 
@@ -41,7 +41,7 @@ Part 1 put the server-side checks in Cloud Functions. This section shows where e
 | Collection | Who writes it |
 |---|---|
 | `users/{uid}` | The office creates it. The student updates only their interests and device binding. |
-| `admins/{uid}` | The office (Firebase console) |
+| `admins/{uid}` | Added by hand in the Firebase console. The rules refuse every client write. |
 | `clubs/{clubId}` and `clubs/{clubId}/members/{uid}` (`role`: owner, committee or scanner) | The office |
 | `events/{eventId}` | Club members (draft, submit, withdraw, cancel, check-in state). Students change only `bookedCount` and `waitlist`, through a booking batch. The office approves or rejects. |
 | `eventSecrets/{eventId}` | Club members |

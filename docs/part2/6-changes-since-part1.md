@@ -77,7 +77,7 @@ flowchart LR
     Fake["FakeBackend: Bookings, Waitlist, Signed Rotating Codes, Claim Checks, Points Ledger"]
   end
 
-  Office(["s-CPD Office: Firebase Console (Live) / Developer Menu (Debug)"])
+  Office(["s-CPD Office: Office Web Console (Live) / Developer Menu (Debug)"])
 
   Repo -->|Book, Cancel, Check-in| FB
   Queue -->|WorkManager upload when online| FB
@@ -129,7 +129,7 @@ sequenceDiagram
 | Student's history and committee list | Under review | The office is checking a flagged record. No points until it decides. |
 | Student's history | Rejected, Incomplete attendance, No-show, Verified | Final outcomes, as in the status terms in [Status terms and data model](../4-3-status-and-data-model.md) |
 
-Not built yet: saved scans do not survive an app restart, and the committee list does not yet turn Awaiting sync into No-show when the 2-hour window ends. Both come with the Firebase work.
+Both came with the Firebase work: in the Firebase build, saved scans survive an app restart, and the committee list turns Awaiting sync into No-show when the 2-hour window ends. The in-memory debug build still keeps saved scans in memory only.
 
 ---
 
